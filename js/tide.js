@@ -215,6 +215,150 @@ const tide = (() => {
   const gate = new THREE.Group();
   root.add(gate);
   gate.position.set(-6, 10, -22);
+  gate.rotation.set(0.34, 0.26, 0, "YXZ");
+  // A window into a second sea. Each eye samples the landscape along its
+  // own sightline, at different depths for the skyline and the near cliffs.
+  function shoreline(near) {
+    const c = document.createElement("canvas");
+    c.width = 1536;
+    c.height = 768;
+    const g = c.getContext("2d");
+    g.translate(768, 490);
+    const paint = (color, points) => {
+      g.fillStyle = color;
+      g.beginPath();
+      for (const [x, y] of points) g.lineTo(x, y);
+      g.closePath();
+      g.fill();
+    };
+    function tower(x, y, w, h) {
+      g.fillStyle = "#93569b";
+      g.fillRect(x - w, y - h, w * 2, h);
+      g.fillStyle = "#ffb18c";
+      g.fillRect(x - w, y - h, w * 0.66, h);
+      paint("#533d89", [
+        [x - w * 1.47, y - h],
+        [x, y - h - w * 3.15],
+        [x + w * 1.47, y - h],
+      ]);
+      g.fillStyle = "#ffe7a4";
+      for (let j = 0; j < 3; j++) g.fillRect(x - w * 0.4, y - h + 8 + j * 21, w * 0.38, 11);
+      g.fillRect(x - 1, y - h - w * 4, 2, w);
+      paint("#fe608c", [
+        [x, y - h - w * 4],
+        [x + w * 1.55, y - h - w * 3.7],
+        [x, y - h - w * 3.48],
+      ]);
+    }
+    if (!near) {
+      for (let j = 0; j < 2; j++) {
+        for (let i = -12; i < 12; i++) {
+          const x = i * 72,
+            h = 68 + 39 * Math.sin(i * 13 + j) + 32 * Math.cos(i * 3.7) - j * 29;
+          paint(j ? "#bf81ad" : "#e89ca5", [
+            [x - 120, 4],
+            [x, h * -1],
+            [x + 100, 4],
+          ]);
+        }
+      }
+      for (let i = -4; i < 5; i++) {
+        const x = 134 + i * 29;
+        tower(x, 0, i === 0 ? 23 : 13, 70 + 132 * Math.exp(-0.28 * i * i) + 21 * Math.cos(i * 4));
+      }
+      for (let i = -9; i <= 9; i++) {
+        g.fillStyle = "#664687";
+        g.fillRect(i * 52, -38, 52, 45);
+        g.globalCompositeOperation = "destination-out";
+        g.beginPath();
+        g.arc(i * 52 + 26, 1, 21, Math.PI, Math.PI * 2);
+        g.fill();
+        g.globalCompositeOperation = "source-over";
+      }
+      g.fillStyle = "#ffc080";
+      g.fillRect(-468, -39, 988, 4);
+    } else {
+      for (const s of [-1, 1]) {
+        g.save();
+        g.scale(s, 1);
+        paint("#313174", [
+          [157, 1],
+          [197, -24],
+          [216, -72],
+          [282, -89],
+          [330, -157],
+          [479, -158],
+          [780, -260],
+          [780, 1],
+        ]);
+        for (let i = 0; i < 17; i++) {
+          const x = 218 + i * 22,
+            y = -(x - 150) * 0.48 - 19;
+          g.fillStyle = "#422865";
+          g.fillRect(x, y, 5, 79);
+          g.beginPath();
+          g.ellipse(x, y, 34, 16 + (i % 4) * 3, 0, 0, tau);
+          g.fill();
+          g.fillStyle = i % 2 ? "#bb447e" : "#f56383";
+          g.beginPath();
+          g.ellipse(x - 6, y - 9, 30, 14, 0, 0, tau);
+          g.fill();
+        }
+        g.restore();
+      }
+    }
+    return new THREE.CanvasTexture(c);
+  }
+  const aperture = { value: 0 };
+  mesh(
+    gate,
+    new THREE.CircleGeometry(6.32, 96),
+    new THREE.ShaderMaterial({
+      uniforms: {
+        aperture,
+        t: clock,
+        farBank: { value: shoreline(false) },
+        nearBank: { value: shoreline(true) },
+      },
+      side: THREE.DoubleSide,
+      vertexShader: `varying vec2 p,ray;
+    void main(){
+      p=position.xy/6.32;
+      vec4 v=modelViewMatrix*vec4(position,1.);
+      vec3 sight=normalize(v.xyz*mat3(modelViewMatrix));
+      ray=sight.xy/max(.35,abs(sight.z));
+      gl_Position=projectionMatrix*v;
+    }`,
+      fragmentShader: `varying vec2 p,ray;
+    uniform sampler2D farBank,nearBank;
+    uniform float t,aperture;
+    void main(){
+      float radius=length(p);
+      vec2 q=aperture*p+.036*sin(26.*radius-t*4.)*smoothstep(.78,1.,radius)*p;
+      float h=q.y+.16+ray.y*.63;
+      float wave=sin(193.*h+1.8*sin(19.*q.x+t)+2.*t)+.6*sin(82.*h-18.*q.x-t*3.);
+      bool sea=h<0.;
+      float y=sea?-h*.7+.017*wave:h;
+      float x=q.x+ray.x*1.37+(sea?.024*wave:0.);
+      vec3 col=mix(vec3(1.,.64,.32),vec3(1.,.37,.52),smoothstep(.03,.43,y));
+      col=mix(col,vec3(.19,.09,.51),smoothstep(.28,1.23,y));
+      float sun=length(vec2(x+.41,y-.34));
+      col+=vec3(.52,.39,.19)*exp(-sun*4.);
+      col=mix(col,vec3(1.,1.,.78),1.-smoothstep(.212,.222,sun));
+      vec4 far=texture2D(farBank,vec2(.5+x*.245, .362+y*.49));
+      col=mix(col,far.rgb,far.a);
+      vec4 near=texture2D(nearBank,vec2(.5+(q.x+.32*ray.x)*.21,.362+y*.46));
+      col=mix(col,near.rgb,near.a);
+      if(sea){
+        col=mix(col,vec3(.07,.36,.69),.34-.5*h);
+        col+=vec3(1.,.85,.48)*smoothstep(.52,1.4,wave)*exp(-abs(x+.41)*6.);
+        col+=vec3(.19,.88,1.)*smoothstep(1.22,1.56,wave)*.63;
+      }
+      col+=vec3(1.,.75,.32)*exp(-28.*abs(1.-radius));
+      gl_FragColor=vec4(col,1.);
+    }`,
+    }),
+  );
   // A single painted radial chart on a transparent disc.
   const chart = document.createElement("canvas");
   chart.width = chart.height = 1024;
@@ -255,9 +399,10 @@ const tide = (() => {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
-  const wheel = mesh(gate, new THREE.PlaneGeometry(15, 15), chartMat);
+  const wheel = mesh(gate, new THREE.PlaneGeometry(20.8, 20.8), chartMat);
+  wheel.position.z = 0.04;
   const haze = shine(gate, 0, 0, -0.5, 22, 0x9867ff, 0.72);
-  const spark = shine(gate, 0, 0, 0, 12, 0xffdf91, 1);
+  const spark = shine(gate, 0, 0, 0.1, 12, 0xffdf91, 1);
   const arc = new THREE.ShaderMaterial({
     uniforms: { t: clock, fade: tideLight },
     transparent: true,
@@ -312,7 +457,7 @@ const tide = (() => {
        pos=vec3(-6.*p+r*cos(a),10.*p+r*sin(a),-4.-18.*p);
      }
      vec4 mv=modelViewMatrix*vec4(pos,1.);
-     power=fade*sin(p*3.14159)*(.63+.37*sin(t*4.+u*73.));
+     power=.62*fade*sin(p*3.14159)*(.63+.37*sin(t*4.+u*73.));
      tint=mix(vec3(1.,.69,.25),vec3(.38,1.,.97),v);
      gl_PointSize=clamp((36.+100.*h)/-mv.z,2.,28.);
      gl_Position=projectionMatrix*mv;
@@ -346,14 +491,17 @@ const tide = (() => {
     const p = THREE.MathUtils.clamp(time / 11, 0, 1);
     path.getPoint(p, group.position);
     path.getTangent(p, forward);
+    // Start behind the depth-writing sea so the nose, fins and flukes
+    // cross its surface in order.
+    if (time < 0) group.position.addScaledVector(forward, time * 4.7);
     right.crossVectors(forward, up).normalize();
     matrix.makeBasis(forward, new V3().crossVectors(right, forward), right);
     group.quaternion.setFromRotationMatrix(matrix);
     group.rotateX(0.21 + 0.23 * Math.sin(time * 1.3));
     group.position.y += 0.46 * Math.sin(time * 1.45);
-    if (i) group.position.addScaledVector(right, i === 1 ? -4.5 : 3.4);
+    if (i) group.position.addScaledVector(right, (i === 1 ? -4.5 : 3.4) * (0.55 + 0.45 * soft(0, 2, time)));
     if (i) group.position.y += i === 1 ? 2.35 : -1.42;
-    const size = [1.48, 0.58, 0.41][i] * soft(0, 1.55, time) * (1 - soft(8.1, 10.7, time));
+    const size = [1.48, 0.58, 0.41][i] * soft(-1.58, 0.12, time) * (1 - soft(8.1, 10.7, time));
     group.scale.setScalar(size);
     group.visible = size > 0.001;
   }
@@ -388,7 +536,7 @@ const tide = (() => {
     const tip = new V3();
     let last = 0;
     return (g, time) => {
-      ribbon.visible = g.visible && time > 1.55;
+      ribbon.visible = g.visible && time > 5.8;
       if (!ribbon.visible) {
         last = 0;
         return;
@@ -442,17 +590,19 @@ const tide = (() => {
     if (age < 0) return;
     age += dt;
     clock.value = age;
-    if (age > 14.5) {
+    if (age > 16.5) {
       stop();
       return;
     }
-    tideLight.value = soft(0, 1.8, age) * (1 - soft(10, 14.5, age));
-    const open = soft(0, 1.45, age) * (1 - soft(5.3, 8.5, age));
-    gate.scale.setScalar(0.01 + open);
+    tideLight.value = soft(0, 1.8, age) * (1 - soft(12, 16.5, age));
+    const open = soft(0, 1.45, age) * (1 - soft(7.8, 10.7, age));
+    aperture.value = open;
+    gate.visible = open > 0.001;
+    gate.scale.setScalar(open);
     wheel.rotation.z = age * 0.23;
-    chartMat.opacity = open;
-    haze.material.opacity = 0.68 * open;
-    spark.material.opacity = open * (1 - soft(1.3, 3.2, age));
+    chartMat.opacity = open * 0.78;
+    haze.material.opacity = 0.39 * open;
+    spark.material.opacity = open * (1 - soft(0.35, 1.48, age));
     for (const [beat, note] of [
       [1.45, 196],
       [3.7, 294],
@@ -466,7 +616,7 @@ const tide = (() => {
           tone(note * ratio, note * ratio * 0.998, 3.8, "sine", 0.044 / ratio, null, 0, 0.7);
       }
     }
-    pod.forEach((g, i) => place(g, age - 1.16 - i * 1.22, i));
+    pod.forEach((g, i) => place(g, age - 3.58 - i * 0.97, i));
     pod[0].updateMatrix();
     for (const trail of trails) trail(pod[0], age);
   }
