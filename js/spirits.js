@@ -82,6 +82,8 @@ function updateScenery(dt) {
   sun.position.copy(player.position).add(daylight.sunOffset);
   const energy = Math.max(0, 1 - wishAge / 3);
   updateGlades(t, observerPos, energy, view);
+  shootingStars(t);
+  wonder(t, observerPos);
   hares.forEach(({ hare, home, eyes, ears, s }, i) => {
     hare.visible = home.distanceToSquared(observerPos) < 28 * 28;
     if (!hare.visible) return;
