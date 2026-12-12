@@ -10,6 +10,16 @@ Play it at https://camodeny.github.io/magic_game_thing/ in the Quest browser and
 
 Tick **Two-ring test** on the launch panel (or add `?rings=2` to the address) to try the two-ring test: two upright verb rings cross like an X seen from above, sharing the top and bottom slots, and the second ring's four own slots are placeholders (VR only).
 
+## Blender assets
+
+The game loads the committed `assets/garden.glb` directly. It contains the owl guardian, chest, lotus crock, gate and cottage. The models share baked vertex colors with short-range ambient occlusion. To regenerate them with Blender 5.3, run this from the project root.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python art/garden.py
+```
+
+On macOS use `/Applications/Blender.app/Contents/MacOS/Blender` if the command line shortcut cannot find Blender's Python runtime.
+
 ## Code layout
 
 There is no build step. `index.html` loads three.js r128 from a CDN, imports and initialises the [Rapier](https://rapier.rs) physics engine (`@dimforge/rapier3d-compat`, WebAssembly) from jsDelivr, then adds the game scripts in `js/` in order. They are plain (non-module) scripts sharing one global scope, so code that runs while a file loads can only use what earlier files declare.

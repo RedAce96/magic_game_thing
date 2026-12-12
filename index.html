@@ -56,6 +56,7 @@
     <div id="toast" style="opacity: 0"></div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <!-- Rapier (physics) is a WebAssembly module, so it is imported and initialised first. The game scripts
          are then added in order. They are plain (non-module) scripts sharing one global scope: code that
          runs while a file loads can only use what earlier files declare. -->
@@ -87,17 +88,20 @@
         "tide",
         "main",
       ];
+      const stamp = Math.floor(Date.now() / 60000);
       try {
-        const { default: RAPIER } =
-          await import("https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs");
+        const [{ default: RAPIER }, models] = await Promise.all([
+          import("https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"),
+          new THREE.GLTFLoader().loadAsync("assets/garden.glb?v=" + stamp),
+        ]);
+        window.gardenModels = Object.fromEntries(models.scene.children.map((m) => [m.name, m.geometry]));
         await RAPIER.init();
         window.RAPIER = RAPIER;
       } catch (e) {
-        document.getElementById("vr").textContent = "Physics failed to load. Reload to retry.";
+        document.getElementById("vr").textContent = "Garden failed to load. Reload to retry.";
         throw e;
       }
       // A fresh address each minute, so a reload always picks up the latest deploy instead of a cached script.
-      const stamp = Math.floor(Date.now() / 60000);
       for (const name of GAME) {
         const s = document.createElement("script");
         s.src = `js/${name}.js?v=${stamp}`;

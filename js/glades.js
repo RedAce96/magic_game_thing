@@ -46,14 +46,12 @@ function makeGlade(site, id) {
   }
   for (const v of [14, 26]) {
     const base = floor(0, v);
-    for (const s of [-1, 1]) {
-      put("post", bark, s * 2.06, base + 1.75, v, 0.133, 3.65, 0.133);
-      put("gem", tint, s * 2.06, base + 3.95, v, 0.2, 0.44, 0.2, 0, 0, true);
-      for (const h of [0.44, 3.25]) put("post", gladeGold, s * 2.06, base + h, v, 0.19, 0.155, 0.19);
-      light(s * 1.58, base + 2.67, v, 1.14);
-    }
-    put("brick", bark, 0, base + 3.28, v, 5.15, 0.23, 0.27);
-    put("brick", gladeGold, 0, base + 3.46, v, 5.26, 0.095, 0.34);
+    const gate = new THREE.Mesh(gardenModels.Threshold, paintedWood);
+    gate.position.copy(world(0, base, v));
+    gate.rotation.y = yaw;
+    district.add(gate);
+    skyBlockers.push(gate);
+    for (const s of [-1, 1]) light(s * 1.48, base + 2.54, v + 0.16, 1.2);
     if (v === 14) put("gem", tint, 0, base + 3.28, v + 0.21, 0.29, 0.5, 0.12, 0, 0, true);
   }
   const y = floor(0, 0);
@@ -129,28 +127,9 @@ function makeGlade(site, id) {
         v = -5.1 + Math.abs(i - 3) * 2.9,
         s = [1.1, 0.86, 1.1, 1.84, 0.92, 1.34, 0.84][i],
         h = floor(u, v);
-      put("post", 0xffc69b, u, h + s, v, 1.15 * s, 2 * s, 1.15 * s);
-      put("pearl", [0xdd4563, 0x9b4caa, 0xe06953][i % 3], u, h + 2.26 * s, v, 1.82 * s, 1.33 * s, 1.82 * s);
-      put("pearl", 0xffd786, u, h + 2 * s, v, 1.86 * s, 0.22 * s, 1.86 * s);
-      for (let k = 0; k < 10; k++) {
-        const a = k * 2.4,
-          b = 0.21 + 0.063 * k,
-          r = 1.8 * s * Math.sqrt(1 - b * b);
-        put(
-          "pearl",
-          0xffead0,
-          u + Math.sin(a) * r,
-          h + s * (2.26 + b * 1.33),
-          v + Math.cos(a) * r,
-          0.2 * s,
-          0.15 * s,
-          0.2 * s,
-        );
-      }
-      put("post", 0x226a79, u, h + 0.67 * s, v + 1.11 * s, 0.64 * s, 0.15 * s, 0.64 * s, Math.PI / 2);
-      put("loop", gladeGold, u, h + 0.67 * s, v + 1.2 * s, 0.63 * s, 0.63 * s, 0.63 * s);
-      put("pearl", 0xffdc77, u, h + 0.87 * s, v + 1.22 * s, 0.21 * s, 0.21 * s, 0.05, 0, 0, true);
-      light(u + 0.83 * s, h + 1.26 * s, v + 1.03 * s, s);
+      const cottage = gardenCottage(district, world(u, h, v), s * 1.06, yaw - u * 0.084);
+      const lamp = new V3(0.87, 1.18, 0.94).applyMatrix4(cottage.matrix);
+      lantern(lamp.x, lamp.y, lamp.z, s * 0.82);
     }
   } else {
     // Lotus Spring. The pond is shallow enough to walk across.
@@ -297,6 +276,39 @@ function makeGlade(site, id) {
   districts.push({ site, district, details, motions, grove, path });
 }
 glades.forEach(makeGlade);
+// A single draw for all the drifting wisps. Keep their origins in world space.
+const smokeOrigins = [],
+  smokePhases = [];
+for (const [i, origin] of chimneys.entries()) {
+  for (let j = 0; j < 7; j++) {
+    smokeOrigins.push(origin.x, origin.y, origin.z);
+    smokePhases.push((j + i * 0.618) / 7);
+  }
+}
+const smokeGeo = new THREE.BufferGeometry();
+smokeGeo.setAttribute("position", new THREE.Float32BufferAttribute(smokeOrigins, 3));
+smokeGeo.setAttribute("phase", new THREE.Float32BufferAttribute(smokePhases, 1));
+const chimneySmoke = new THREE.Points(
+  smokeGeo,
+  new THREE.ShaderMaterial({
+    uniforms: { t: gardenTime },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `uniform float t; attribute float phase; varying float strength;
+    void main(){
+      float age=fract(t*.29+phase);
+      vec3 p=position+vec3(age*(.69+.37*sin(t+position.x+age*5.)),age*2.76,.36*age*cos(t*1.4+phase*7.));
+      vec4 mv=modelViewMatrix*vec4(p,1.);
+      gl_Position=projectionMatrix*mv;
+      gl_PointSize=clamp((45.+240.*age)*projectionMatrix[1][1]/max(.1,-mv.z),1.,140.);
+      strength=.36*(1.-age)*smoothstep(0.,.09,age)*(1.-smoothstep(22.,48.,-mv.z));
+    }`,
+    fragmentShader: `varying float strength;
+    void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(1.,.81,.85,strength*(1.-smoothstep(.16,.5,r)));}`,
+  }),
+);
+chimneySmoke.frustumCulled = false;
+scene.add(chimneySmoke);
 const gardenFrustum = new THREE.Frustum(),
   gardenProjection = new THREE.Matrix4();
 function updateGlades(t, eye, energy, view) {
