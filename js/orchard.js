@@ -206,38 +206,40 @@ function door(x, y, z, s) {
   windowPane(x, y + s * 0.93, z + 0.12, s * 0.224);
   ornament("ball", 0xffcf69, x + s * 0.41, y + s * 0.65, z + 0.16, s * 0.077);
 }
+const paintedWood = basic(0xffffff, { vertexColors: true });
+const chimneys = [];
+function gardenCottage(parent, position, scale, yaw) {
+  const cottage = new THREE.Mesh(gardenModels.Cottage, paintedWood);
+  cottage.scale.setScalar(scale);
+  cottage.position.copy(position);
+  cottage.rotation.y = yaw;
+  cottage.updateMatrix();
+  parent.add(cottage);
+  skyBlockers.push(cottage);
+  for (const [y, z] of [
+    [0.79, 1.23],
+    [2, 1.47],
+  ]) {
+    const window = new V3(0, y, z).applyMatrix4(cottage.matrix);
+    lanternLights.push(window.x, window.y, window.z);
+  }
+  chimneys.push(new V3(-0.73, 2.98, -0.23).applyMatrix4(cottage.matrix));
+  return cottage;
+}
 const sy = surfaceHeight(4.45, -22.5);
 door(4.28, sy, -21.26, 1.25);
 windowPane(4.3, sy + 2.62, -21.56, 0.34);
 for (const [x, z, s] of [
   [-6.4, -17, 0.8],
-  [-8.4, -18.6, 1.27],
+  [-9.1, -18.9, 1.27],
   [9.1, -16, 0.89],
-  [11, -17.5, 1.23],
+  [11.85, -17.95, 1.23],
   [-13, 4, 1.12],
   [4, 14, 1.4],
   [-3, 16, 0.89],
 ]) {
   const y = surfaceHeight(x, z);
-  ornament("ball", 0xf7c788, x, y + 0.68 * s, z, 0.91 * s, 1.13 * s, 0.91 * s);
-  ornament("ball", 0xe34d45, x, y + 1.72 * s, z, 1.46 * s, 0.89 * s, 1.46 * s);
-  ornament("ball", 0xffdb90, x, y + 1.46 * s, z, 1.47 * s, 0.24 * s, 1.47 * s);
-  for (let i = 0; i < 20; i++) {
-    const a = i * 2.4,
-      h = 0.18 + i * 0.037,
-      r = Math.sqrt(1 - h * h);
-    ornament(
-      "ball",
-      0xffefbf,
-      x + 1.43 * s * r * Math.cos(a),
-      y + (1.72 + 0.88 * h) * s,
-      z + 1.43 * s * r * Math.sin(a),
-      0.14 * s,
-      0.075 * s,
-      0.14 * s,
-    );
-  }
-  door(x, y, z + 0.86 * s, 0.71 * s);
+  gardenCottage(scene, new V3(x, y, z), s, Math.atan2(-x, -z) * 0.7);
 }
 for (const side of [-1, 1]) {
   const a = new V3(side * 5, 3.48, -11.2);
