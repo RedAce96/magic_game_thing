@@ -24,6 +24,8 @@ There is no build step. `index.html` loads three.js r128 from a CDN, imports and
 | `js/physics.js`    | Rapier world, terrain heightfield, player collider, stepping, ray queries |
 | `js/orchard.js`    | Wishing trees, houses, lanterns and instanced scenery                     |
 | `js/glades.js`     | Lantern trails, four outer gardens and their spell reactions              |
+| `js/wonder.js`     | Floating gardens, lantern koi, moths and walking blossoms                 |
+| `js/tide.js`       | Moon Tide sky event and its music                                         |
 | `js/spirits.js`    | Lantern hares, falling petals and scenery animation                       |
 | `js/vegetation.js` | Path, compass floor, meadow, blossoms and mushrooms                       |
 | `js/solids.js`     | Solids to stand on (box colliders that follow their meshes), the ledge    |

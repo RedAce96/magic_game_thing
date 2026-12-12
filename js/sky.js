@@ -114,3 +114,41 @@ heavens.add(clouds);
     clouds.add(m);
   }
 }
+// Occasional paired shooting stars. Each pass chooses a different patch of
+// sky, with the second star chasing the first along a shorter arc.
+const shootingStars = (() => {
+  const trail = new THREE.PlaneGeometry(1, 1);
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 q;
+   void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec2 q;
+   void main(){
+    vec2 d=(q-vec2(.9,.5))*vec2(5.,1.);
+    float tail=exp(-abs(d.y)*70.)*smoothstep(-4.5,0.,d.x)*step(d.x,0.);
+    float star=exp(-length(d)*14.)+exp(-abs(d.x*d.y)*460.)*max(0.,1.-length(d)*3.);
+    gl_FragColor=vec4(mix(vec3(.48,.85,1.),vec3(1.,.85,.51),q.x),tail+star);
+   }`,
+  });
+  const pair = [0, 1].map(() => {
+    const m = new THREE.Mesh(trail, material);
+    heavens.add(m);
+    return m;
+  });
+  return (t) => {
+    const pass = Math.floor(t / 8),
+      yaw = pass * 2.4;
+    for (let i = 0; i < 2; i++) {
+      const p = ((t % 8) - 0.52 - i * 0.34) / 1.87,
+        m = pair[i];
+      m.visible = p > 0 && p < 1;
+      if (!m.visible) continue;
+      m.position.set(208 * p - 130 - i * 11, 135 - 68 * p + i * 16, -170).applyAxisAngle(UP, yaw);
+      m.rotation.set(0, yaw, -0.316, "YXZ");
+      const s = Math.sin(Math.PI * p) * (i ? 0.62 : 1);
+      m.scale.set(65 * s, 13 * s, 1);
+    }
+  };
+})();
