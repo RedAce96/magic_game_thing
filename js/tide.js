@@ -23,6 +23,53 @@ const tide = (() => {
   }
   const gold = basic(white, { fog: false });
   const dark = basic(0x141538, { fog: false });
+  const aperture = { value: 0 };
+  // Keep the pod's real perspective and stereo separation. Behind the
+  // threshold, clip each eye's sightline to the opening and reserve a thin
+  // slice of the depth buffer in front of the painted sea for the swimmers.
+  const toGate = { value: new THREE.Matrix4() };
+  const portalView = `
+    uniform mat4 toGate;
+    uniform float t;
+    varying vec3 sight;
+    void crossGate(vec4 mv){
+      gl_Position=projectionMatrix*mv;
+      sight=vec3(0.);
+      if(t>7.7)return;
+      vec3 eyePos=(toGate*vec4(cameraPosition,1.)).xyz;
+      vec3 delta=mat3(toGate)*(mv.xyz*mat3(viewMatrix));
+      float depth=eyePos.z+delta.z;
+      if(eyePos.z<=0. || delta.z>=-.001)return;
+      float ratio=-eyePos.z/delta.z;
+      sight=vec3(eyePos.xy+ratio*delta.xy,depth);
+      // Monotone compression keeps fins, eyes and crowns correctly sorted.
+      if(depth<1.){
+        float z=1./(2.-depth);
+        float k=(eyePos.z-z)/(-delta.z);
+        vec4 compressed=projectionMatrix*vec4(mv.xyz*k,1.);
+        gl_Position.z=gl_Position.w*compressed.z/compressed.w;
+      }
+    }`;
+  const portalMask = `
+    varying vec3 sight;
+    uniform float aperture;
+    void maskGate(){
+      if(sight.z<0. && length(sight.xy)>6.32*aperture)discard;
+    }`;
+  for (const mat of [gold, dark]) {
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { t: clock, toGate, aperture });
+      shader.vertexShader =
+        portalView +
+        "\n" +
+        shader.vertexShader.replace(
+          "#include <project_vertex>",
+          "#include <project_vertex>\ncrossGate(mvPosition);",
+        );
+      shader.fragmentShader =
+        portalMask + "\n" + shader.fragmentShader.replace("void main() {", "void main() {\nmaskGate();");
+    };
+  }
   const sphere = new THREE.SphereGeometry(1, 20, 14);
   function bead(parent, mat, x, y, z, a, b = a, c = a) {
     const m = mesh(parent, sphere, mat);
@@ -31,8 +78,9 @@ const tide = (() => {
     return m;
   }
   // The spine wave starts behind the shoulders. Fins have their own strokes.
-  const swim = `
- uniform float t;
+  const swim =
+    portalView +
+    `
  vec3 flex(vec3 p){
    float tail=smoothstep(0.,5.4,-p.x);
    p.y+=tail*(1.04*sin(t*2.15+p.x*.79)+.35);
@@ -40,7 +88,7 @@ const tide = (() => {
    return p;
  }`;
   const skin = new THREE.ShaderMaterial({
-    uniforms: { t: clock },
+    uniforms: { t: clock, toGate, aperture },
     side: THREE.DoubleSide,
     vertexShader:
       swim +
@@ -50,13 +98,16 @@ const tide = (() => {
       loc=position;
       vec4 mv=modelViewMatrix*vec4(flex(position),1.);
       eye=-mv.xyz;n=normalMatrix*normal;
-      gl_Position=projectionMatrix*mv;
+      crossGate(mv);
     }`,
-    fragmentShader: `
+    fragmentShader:
+      portalMask +
+      `
    uniform float t;
    varying vec3 loc,n,eye;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.54);}
    void main(){
+    maskGate();
     vec3 N=normalize(n);
     float rim=pow(1.-abs(dot(N,normalize(eye))),2.1);
     float x=loc.x,y=loc.y,z=abs(loc.z);
@@ -131,7 +182,7 @@ const tide = (() => {
   });
   const fins = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { t: clock },
+    uniforms: { t: clock, toGate, aperture },
     vertexShader:
       swim +
       `
@@ -145,11 +196,14 @@ const tide = (() => {
         p.y+=span*sin(a);
         p.z=side*(1.+span*cos(a));
       }
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(flex(p),1.);
+      crossGate(modelViewMatrix*vec4(flex(p),1.));
     }`,
-    fragmentShader: `
+    fragmentShader:
+      portalMask +
+      `
     varying vec2 q;
     void main(){
+      maskGate();
       float v=q.y;
       float rib=.5+.5*cos(53.*v+3.*sin(q.x*3.));
       vec3 c=mix(vec3(.12,.14,.44),vec3(.16,.87,.91),q.x);
@@ -208,7 +262,7 @@ const tide = (() => {
     const jewel = mesh(group, new THREE.OctahedronGeometry(0.22), gold);
     jewel.position.set(2.08, 2.26, 0);
     jewel.scale.y = 1.56;
-    shine(group, 2.08, 2.26, 0, 1.7, 0xffb747, 0.82);
+    group.userData.halo = shine(group, 2.08, 2.26, 0, 1.7, 0xffb747, 0.82);
     return group;
   }
   const pod = [visitor(1.48), visitor(0.58), visitor(0.41)];
@@ -309,7 +363,7 @@ const tide = (() => {
     }
     return new THREE.CanvasTexture(c);
   }
-  const aperture = { value: 0 };
+
   mesh(
     gate,
     new THREE.CircleGeometry(6.32, 96),
@@ -491,19 +545,34 @@ const tide = (() => {
     const p = THREE.MathUtils.clamp(time / 11, 0, 1);
     path.getPoint(p, group.position);
     path.getTangent(p, forward);
-    // Start behind the depth-writing sea so the nose, fins and flukes
-    // cross its surface in order.
-    if (time < 0) group.position.addScaledVector(forward, time * 4.7);
+    // The whole family is already swimming beyond the window at t=0.
+    // Bank into the approach, matching the garden path at the threshold.
+    if (time < 0) {
+      const d = -time;
+      // Both calves flank the leader before converging on the doorway.
+      const bend = [-0.55, 0.15, -0.48][i];
+      const lift = [0.44, 0.57, 0.69][i];
+      const speed = 4.7 + 1.68 * d;
+      group.position.addScaledVector(forward, -d * (4.7 + 0.84 * d));
+      group.position.x += bend * d * d;
+      group.position.y += lift * d * d;
+      forward.multiplyScalar(speed);
+      forward.x -= 2 * bend * d;
+      forward.y -= 2 * lift * d;
+      forward.normalize();
+    }
     right.crossVectors(forward, up).normalize();
     matrix.makeBasis(forward, new V3().crossVectors(right, forward), right);
     group.quaternion.setFromRotationMatrix(matrix);
     group.rotateX(0.21 + 0.23 * Math.sin(time * 1.3));
     group.position.y += 0.46 * Math.sin(time * 1.45);
-    if (i) group.position.addScaledVector(right, (i === 1 ? -4.5 : 3.4) * (0.55 + 0.45 * soft(0, 2, time)));
+    if (i) group.position.addScaledVector(right, (i === 1 ? -4.5 : 3.4) * (0.74 + 0.26 * soft(0, 2, time)));
     if (i) group.position.y += i === 1 ? 2.35 : -1.42;
-    const size = [1.48, 0.58, 0.41][i] * soft(-1.58, 0.12, time) * (1 - soft(8.1, 10.7, time));
+    const size = [1.48, 0.58, 0.41][i] * (1 - soft(8.1, 10.7, time));
     group.scale.setScalar(size);
     group.visible = size > 0.001;
+    // The additive sprite is only needed once the crown clears the sea.
+    group.userData.halo.material.opacity = 0.82 * soft(0, 0.55, time);
   }
   // Sample the actual swimming flukes at fixed intervals. A short history
   // gives each tip a continuous ribbon even when headset frame rates vary.
@@ -578,6 +647,9 @@ const tide = (() => {
     if (Math.hypot(direction.x, direction.z) < 0.1) camera.getWorldDirection(forward);
     else forward.copy(direction);
     root.rotation.y = Math.atan2(-forward.x, -forward.z);
+    gate.scale.setScalar(1);
+    gate.updateWorldMatrix(true, false);
+    toGate.value.copy(gate.matrixWorld).invert();
     for (const [i, f] of [392, 587, 784, 988, 1175, 1568].entries())
       tone(f, f * 1.002, 2.3, "sine", 0.055, null, i * 0.22, 0.8);
   }
