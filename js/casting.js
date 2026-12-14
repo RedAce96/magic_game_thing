@@ -59,10 +59,13 @@ function handPos(out) {
   return cast.hand === "mouse" ? mouseHand(out) : cast.hand.getWorldPosition(out);
 }
 // A combo takes the colour of its first verb in spell-table order, so it looks the same whatever order you pick in.
+// Under the grammar the head verb (the first picked) gives the colour.
 function curColor() {
-  return cast.verbs.length ? VC[comboKey(cast.verbs).split("+")[0]] : "#ffffff";
+  if (!cast.verbs.length) return "#ffffff";
+  return VC[GRAMMAR ? cast.verbs[0] : comboKey(cast.verbs).split("+")[0]];
 }
 function knownMods() {
+  if (GRAMMAR) return grammarMods(cast.verbs);
   const k = comboKey(cast.verbs),
     sp = SPELLS[k];
   return sp && discovered.has(k) ? sp : null;
@@ -180,6 +183,7 @@ function startCast(h) {
   pulse(h, 0.2, 15);
 }
 function pathText() {
+  if (GRAMMAR) return grammarPath();
   let s = cast.verbs.join(" › ");
   if (cast.level === "verb" && cast.verbs.length) s += " › …";
   if (cast.level === "done") {
@@ -341,6 +345,7 @@ function endCast() {
   }
   const c = makeCtx(aimSource());
   const hp = handPos(new V3());
+  if (GRAMMAR) return grammarRelease(c, hp);
   const k = comboKey(cast.verbs),
     sp = SPELLS[k];
   if (!sp) {

@@ -10,8 +10,9 @@ let heavyMsgT = -9;
 // Called by updateBodies before a heavy body moves: scale down whatever velocity spells added since the last
 // physics step (gravity wells excepted), and refuse to let it be floated or tethered.
 function heavyStep(b) {
-  if (b.float > 0 || b.tether > 0) {
+  if (b.float > 0 || b.tether > 0 || (GRAMMAR && b.hold > 0)) {
     b.float = 0;
+    b.hold = 0;
     if (tethered === b) releaseTether();
     b.tether = 0;
     if (clockT - heavyMsgT > 3) {
@@ -49,6 +50,38 @@ function recordHeavy() {
     }
 }
 
+// ---------- puzzle zones: under the grammar each puzzle allows a budget of casts
+// Casting while standing in a zone (or aiming into one) spends from its budget. Once it is spent, the puzzle
+// resets ZONE_RESET seconds later unless it has been solved.
+const ZONES = [];
+const ZONE_RESET = 15;
+function addZone(z) {
+  Object.assign(z, { used: 0, spentT: 0 });
+  ZONES.push(z);
+  return z;
+}
+function zoneAt(p) {
+  if (!GRAMMAR) return null;
+  return ZONES.find((z) => z.inside(p)) || null;
+}
+function resetZone(z) {
+  clearGrammar(z.inside);
+  z.used = 0;
+  z.spentT = 0;
+  z.reset();
+  z.redraw();
+}
+function updateZones(dt) {
+  for (const z of ZONES) {
+    if (z.used < z.budget || z.solved()) continue;
+    z.spentT += dt;
+    if (z.spentT > ZONE_RESET) {
+      resetZone(z);
+      showMsg(z.name + " reset", "#ffffff", `${z.budget} casts to try again`);
+    }
+  }
+}
+
 // ---------- the Lodestone Run
 const RUN = { x0: 8.4, x1: 12.6, bayX: 14.8, half: 1.1, wall: 0.4 }; // the lane runs along +x at z = 0
 const LODE_START = { x: 9.2, z: 0 },
@@ -58,8 +91,11 @@ const runeGlow = basic(0x83e4e7, { transparent: true, opacity: 0.35, depthWrite:
 const RUN_WAYS = [
   { key: "magnet", name: "Magnetism", hint: "Bind" },
   { key: "slick", name: "A slick slide", hint: "Break" },
-  { key: "well", name: "Gravity", hint: "Force + Bind + Shape" },
+  GRAMMAR
+    ? { key: "own", name: "A way of your own", hint: "Anything else" }
+    : { key: "well", name: "Gravity", hint: "Force + Bind + Shape" },
 ];
+const RUN_FLOOR = 0.12; // a flat stone floor under the lane and bay: a heightfield snags sliding blocks
 const runFound = new Set();
 const runEnamel = toon(0x315074),
   runGold = toon(0xf6ae60, 0.13);
@@ -68,13 +104,21 @@ function runWall(x0, x1, z0, z1, h) {
   const trim = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.01, 0.045, z1 - z0 + 0.01), runGold);
   trim.position.y = h / 2 - 0.03;
   m.add(trim);
-  m.position.set((x0 + x1) / 2, h / 2, (z0 + z1) / 2);
+  m.position.set((x0 + x1) / 2, RUN_FLOOR + h / 2, (z0 + z1) / 2);
   scene.add(shade(m));
   rayTargets.push(m);
   addSolid(m, true);
   return m;
 }
-// Low curbs along the lane, then the taller bay walls at its end.
+// The floor, then low curbs along the lane, then the taller bay walls at its end.
+{
+  const { x0, bayX, half, wall } = RUN;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(bayX + wall - x0, 0.4, 2 * (half + wall)), toon(0x8a82a6));
+  m.position.set((x0 + bayX + wall) / 2, RUN_FLOOR - 0.2, 0);
+  scene.add(shade(m, false, true));
+  rayTargets.push(m);
+  addSolid(m, true);
+}
 {
   const { x0, x1, bayX, half, wall } = RUN;
   for (const s of [-1, 1]) {
@@ -89,12 +133,12 @@ const bayRune = new THREE.Mesh(
   runeGlow,
 );
 bayRune.rotation.x = -Math.PI / 2;
-bayRune.position.set((RUN.x1 + RUN.bayX) / 2, 0.02, 0);
+bayRune.position.set((RUN.x1 + RUN.bayX) / 2, RUN_FLOOR + 0.02, 0);
 scene.add(bayRune);
 {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.65, 4), runeGlow);
   ring.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
-  ring.position.set(bayRune.position.x, 0.03, 0);
+  ring.position.set(bayRune.position.x, RUN_FLOOR + 0.03, 0);
   scene.add(ring);
 }
 // The iron post behind the bay: fixed in place, but it can be magnetized.
@@ -104,7 +148,7 @@ const runPost = (() => {
   const cap = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), basic(0x90ffed));
   cap.position.y = 0.85;
   g.add(shaft, cap);
-  g.position.set(POST.x, 0.8, POST.z);
+  g.position.set(POST.x, surfaceHeight(POST.x, POST.z) + 0.8, POST.z);
   const b = addBody(g, { h: 0.8, r: 0.24, kind: "iron", home: true });
   b.fixed = true;
   return b;
@@ -118,9 +162,10 @@ const lodestone = (() => {
     basic(0x83e4e7, { transparent: true, opacity: 0.6 }),
   );
   g.add(band);
-  g.position.set(LODE_START.x, 0.4, LODE_START.z);
+  g.position.set(LODE_START.x, RUN_FLOOR + 0.41, LODE_START.z);
   const b = addBody(g, { h: 0.4, r: 0.45, kind: "lodestone", home: true, bounce: 0.1 });
   b.mass = 8;
+  b.ward = true; // its rune band: ultimates pass it by
   return b;
 })();
 // A tablet at the lane's mouth explains the goal and ticks off each way found.
@@ -152,6 +197,12 @@ function drawRunTablet() {
   g.fillText("Too heavy to lift. Seat it in the bay.", 320, 120);
   g.font = "26px Georgia,serif";
   g.fillText(`Ways found: ${runFound.size} of ${RUN_WAYS.length}`, 320, 175);
+  if (GRAMMAR) {
+    const left = runZone.budget - runZone.used;
+    g.fillStyle = left ? "#ffedae" : "#ff9db8";
+    g.font = "italic 24px Georgia,serif";
+    g.fillText(`Casts left: ${left} of ${runZone.budget}`, 320, 208);
+  }
   RUN_WAYS.forEach((w, i) => {
     const y = 245 + i * 72,
       got = runFound.has(w.key);
@@ -168,19 +219,18 @@ function drawRunTablet() {
   g.textAlign = "center";
   runTablet.tex.needsUpdate = true;
 }
-drawRunTablet();
-
 // ---------- solving
 let runSeatT = 0,
   runSolved = false,
   lodeWellT = -9;
 function inBay(p) {
-  return p.x > RUN.x1 && p.x < RUN.bayX && Math.abs(p.z) < RUN.half && p.y < 0.7;
+  return p.x > RUN.x1 && p.x < RUN.bayX && Math.abs(p.z) < RUN.half && p.y < RUN_FLOOR + 0.7;
 }
 // Which way the player used, judged from the lodestone's state when it settles in the bay.
 function runWay() {
   if (propLevel(lodestone, "polarity") > 0) return "magnet";
-  if (frictionLevel(lodestone) < 0) return "slick";
+  if (frictionLevel(lodestone) < 0 || clockT - (lodestone.patchSlickT ?? -9) < 4) return "slick";
+  if (GRAMMAR) return "own";
   if (clockT - lodeWellT < 8) return "well";
   return null;
 }
@@ -204,12 +254,24 @@ function solveRun() {
   );
   // Reset for another attempt.
   after(5, () => {
+    if (GRAMMAR) resetZone(runZone);
+    else runZone.reset();
+  });
+}
+const runZone = addZone({
+  name: "The Lodestone Run",
+  budget: 3,
+  inside: (p) => p.x > 6.8 && p.x < 16.6 && Math.abs(p.z) < 3.2,
+  solved: () => runSolved,
+  reset: () => {
     resetBody(lodestone);
     resetBody(runPost);
     runSolved = false;
     runSeatT = 0;
-  });
-}
+  },
+  redraw: drawRunTablet,
+});
+drawRunTablet();
 function updatePuzzles(dt) {
   recordHeavy();
   const b = lodestone;

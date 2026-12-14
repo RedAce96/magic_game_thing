@@ -34,6 +34,11 @@ function frictionLevel(b) {
   const f = propLevel(b, "friction");
   return f || (propLevel(b, "heat") === -1 ? -1 : 0);
 }
+// A brief enchantment (grammar.js) is stronger while it lasts.
+function strength(b) {
+  const e = b.props && b.props.polarity;
+  return (e && e.mult) || 1;
+}
 function isBrittle(b) {
   return propLevel(b, "heat") === -1;
 }
@@ -42,7 +47,7 @@ function isBrittle(b) {
 function frictionCoef(b) {
   const f = frictionLevel(b),
     R = RAPIER.CoefficientCombineRule;
-  if (f < 0) return [0.02, R.Min];
+  if (f < 0) return [0.01, R.Min];
   if (f > 0) return [1.5, R.Max];
   return [b.kind === "orb" ? 0.3 : 0.7, R.Average];
 }
@@ -131,6 +136,8 @@ function propTarget(c) {
 function propMod(name, prop, level) {
   return {
     name,
+    prop,
+    level,
     fn: (c) => {
       const b = propTarget(c),
         col = PROP_COLOR[prop + level];
@@ -265,7 +272,7 @@ function updateProps(dt) {
           a.drawnT = clockT;
           a.vel.addScaledVector(
             tv1.divideScalar(d),
-            14 * (1 - d / 9) * dt * Math.min(1, massOf(o) / massOf(a)),
+            14 * (1 - d / 9) * dt * Math.min(1, massOf(o) / massOf(a)) * Math.max(strength(a), strength(o)),
           );
         }
       }
@@ -277,7 +284,7 @@ function updateProps(dt) {
         const d = tv1.length();
         if (d > 3.5 || d < 1e-3) continue;
         const k = ((1 - d / 3.5) * dt) / massOf(o);
-        o.vel.addScaledVector(tv1.divideScalar(d), 18 * k);
+        o.vel.addScaledVector(tv1.divideScalar(d), 18 * k * strength(a));
         o.vel.y += 3 * k;
         o.stuck = 0;
       }

@@ -18,7 +18,7 @@ function flatDir(c) {
 }
 function area(p, r, fn) {
   for (const b of [...bodies])
-    if (!b.dead) {
+    if (!b.dead && !warded(b)) {
       const d = b.mesh.position.distanceTo(p);
       if (d < r) fn(b, d);
     }
@@ -36,7 +36,7 @@ function bpos(c) {
   return c.body.mesh.position;
 }
 function shatter(b) {
-  if (b.dead) return;
+  if (b.dead || warded(b)) return;
   const p = b.mesh.position.clone();
   const col = b.mats[0] ? b.mats[0].color.getHex() : 0xaaaaaa;
   killBody(b);
@@ -792,7 +792,7 @@ function well(c) {
     ring.rotation.x += dt * 3;
     ring.rotation.y += dt * 2;
     for (const b of bodies) {
-      if (b.dead || b.tether > 0) continue;
+      if (b.dead || b.tether > 0 || warded(b)) continue;
       const p = b.mesh.position;
       const to = center.clone().sub(p);
       if (to.length() < 7.5) {

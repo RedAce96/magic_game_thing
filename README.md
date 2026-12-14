@@ -50,6 +50,8 @@ There is no build step. `index.html` loads three.js r128 from a CDN, imports and
 | `js/relics.js`     | Procedural spell models and particle targets                              |
 | `js/orbs.js`       | Spell particle shaders and flowing aurora ribbons                         |
 | `js/casting.js`    | The rune rings and casting flow                                           |
+| `js/grammar.js`    | Spell grammar: head + delivery sentences, ultimates, mana, wards          |
+| `js/grove.js`      | The Grammar Grove: the grammar board and the Plinth puzzle                |
 | `js/main.js`       | Page buttons and the frame loop                                           |
 
 Spells never call Rapier directly. They read `b.mesh.position`, write `b.vel` and `b.av`, and set the spell timers (`hold`, `float`, `tether`, `wellT`) and flags (`stuck`, `mass`, `fixed`, property states). `updateBodies` in `js/bodies.js` copies those into Rapier before each step and reads the results back.

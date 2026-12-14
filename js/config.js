@@ -12,6 +12,8 @@ const VC = {
   Create: "#67ecad",
   Break: "#ff779e",
 };
+// The spell grammar (grammar.js): on unless the page is opened with ?classic.
+const GRAMMAR = !new URLSearchParams(location.search).has("classic");
 const MOD_SLOTS = [0, 1, 5, 2, 4];
 const SLOT_R = 0.115,
   SLOT_SIZE = 0.075,

@@ -131,6 +131,7 @@ renderer.setAnimationLoop(() => {
   updateBodies(dt);
   updateProps(dt);
   updatePuzzles(dt);
+  updateGrammar(dt);
   runEffects(dt);
   updateParticles(dt);
   tide.update(dt);

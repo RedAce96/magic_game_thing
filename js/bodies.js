@@ -197,6 +197,7 @@ function resetBody(b) {
   b.lav.set(0, 0, 0);
   b.hold = b.float = b.tether = b.wellT = 0;
   b.inWell = null;
+  if (b.v0) b.v0.set(0, 0, 0); // or heavyStep (puzzles.js) reads the reset as a spell's push
   clearProps(b);
   b.mode = null;
   b.rb.setEnabled(true);
@@ -268,6 +269,7 @@ function setSpikes(b, on) {
   }
 }
 function shove(b, v) {
+  if (warded(b)) return;
   if (tethered === b) releaseTether();
   b.vel.add(v);
   b.stuck = 0;
