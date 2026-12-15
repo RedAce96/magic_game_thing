@@ -4,7 +4,7 @@ function onGardenPath(x, z) {
   }
   return false;
 }
-// Paint a continuous rose gradient and broken blossom highlights onto the crown.
+// Paint a gradient of leaf shadows and broken highlights onto the crown.
 function blossomPaint() {
   const c = document.createElement("canvas");
   c.width = 512;
@@ -12,15 +12,15 @@ function blossomPaint() {
   const g = c.getContext("2d"),
     wash = g.createLinearGradient(0, 0, 0, 256);
   wash.addColorStop(0, "#fffcee");
-  wash.addColorStop(0.47, "#f3cad5");
-  wash.addColorStop(1, "#774ba4");
+  wash.addColorStop(0.47, "#dfdaab");
+  wash.addColorStop(1, "#445467");
   g.fillStyle = wash;
   g.fillRect(0, 0, 512, 256);
   for (let j = 0; j < 850; j++) {
     const x = rand(0, 512),
       y = rand(0, 256),
       r = rand(1, 4);
-    g.fillStyle = j % 2 ? "#ffe7d95e" : "#85167529";
+    g.fillStyle = j % 2 ? "#ffe7d95e" : "#242b4329";
     for (let k = 0; k < 5; k++) {
       g.beginPath();
       g.arc(x + Math.sin(k * 1.257) * r, y + Math.cos(k * 1.257) * r, r * 0.82, 0, 6.29);
@@ -38,7 +38,7 @@ for (let i = 0; i < 27; i++) {
     x = pathX(z) + Math.sin(i * 4) * 0.32;
   ornament(
     "ball",
-    i % 2 ? 0xaea2a0 : 0xc8b6a7,
+    i % 2 ? 0x887b66 : 0xa4927c,
     x,
     surfaceHeight(x, z) - 0.07,
     z,
@@ -110,7 +110,7 @@ for (let i = 0; i < 27; i++) {
     g.fillStyle = "rgb(255," + b + "," + b + ")";
     for (let k = 0; k < 5; k++) {
       g.beginPath();
-      g.arc(x + Math.cos(k * 1.257) * 5, y + Math.sin(k * 1.257) * 5, rand(4, 8), 0, 6.29);
+      g.ellipse(x + Math.cos(k * 1.257) * 9, y + Math.sin(k * 1.257) * 9, 8, 3, k * 1.257, 0, 6.29);
       g.fill();
     }
   }
@@ -157,8 +157,8 @@ const meadow = (() => {
     [155, 199, 72, 10],
   ]) {
     const paint = ctx.createLinearGradient(0, 192, 0, 192 - height);
-    paint.addColorStop(0, "#588596");
-    paint.addColorStop(0.68, "#c1d5cb");
+    paint.addColorStop(0, "#706d64");
+    paint.addColorStop(0.68, "#eae2ac");
     paint.addColorStop(1, "#ffffeb");
     ctx.strokeStyle = paint;
     for (let i = 0; i < 20; i++) {
@@ -207,8 +207,8 @@ const meadow = (() => {
     grass = new THREE.InstancedMesh(geo, mat, n),
     o = new THREE.Object3D(),
     color = new THREE.Color();
-  const a = new THREE.Color(0x4ec4a1),
-    b = new THREE.Color(0x6872bc);
+  const a = new THREE.Color(0xffdc67),
+    b = new THREE.Color(0x77aa45);
   for (let i = 0; i < n; i++) {
     const angle = i * 2.4,
       r = rand(2.8, 23),
@@ -216,7 +216,8 @@ const meadow = (() => {
       z = Math.cos(angle) * r;
     const k = 0.5 + 0.25 * Math.cos(z * 0.7 + x * 0.93) + 0.25 * Math.sin(x * 0.63 - z * 0.4);
     const lane = (x > 6.9 && x < 16.3 && Math.abs(z) < 1.62) || onGardenPath(x, z);
-    const s = lane ? 0.01 : rand(0.46, 1.28) * (z < 0 && Math.abs(x - pathX(z)) < 0.85 ? 0.16 : 1);
+    const trail = Math.abs(x - (11.8 + 0.51 * Math.cos(z))) < 0.53 && z < -10 && z > -18;
+    const s = lane || trail ? 0.01 : rand(0.46, 1.28) * (z < 0 && Math.abs(x - pathX(z)) < 0.85 ? 0.16 : 1);
     o.position.set(x, surfaceHeight(x, z) - 0.03, z);
     o.rotation.y = angle * 3.7;
     o.scale.set(s, s, s);
@@ -238,14 +239,14 @@ for (let i = 0; i < 560; i++) {
     (z < 0 && Math.abs(x - pathX(z)) < 1.1)
   )
     continue;
-  const c = [0xffcd62, 0xff967c, 0x97faf4, 0xf1c3ff, 0xfff0af][i % 5];
+  const c = [0xffcd62, 0xef552f, 0xfffbee, 0xa694ed, 0xffeac4][i % 5];
   for (let j = 0; j < 4; j++) {
     const u = x + rand(-0.42, 0.42),
       v = z + rand(-0.42, 0.42),
       y = surfaceHeight(u, v),
       h = rand(0.24, 0.53);
-    ornament("stem", 0x449080, u, y + h * 0.5, v, 0.009, h, 0.009);
-    ornament("bud", c, u, y + h, v, 0.056, 0.088, 0.056, 0, 0, rand(-0.6, 0.6), true);
+    ornament("stem", 0x627532, u, y + h * 0.5, v, 0.009, h, 0.009);
+    ornament("bloom", c, u, y + h, v, 0.078, 0.061, 0.078, 0.69, 0, rand(-0.6, 0.6), true);
   }
 }
 for (let i = 0; i < 55; i++) {
@@ -267,13 +268,13 @@ for (let i = 0; i < 55; i++) {
     ornament("post", 0xffdbb7, u, y + s * 0.23, v, 0.069 * s, 0.46 * s, 0.069 * s);
     ornament(
       "ball",
-      i % 2 ? 0xfa6f68 : 0x74ebd9,
+      i % 2 ? 0xd26437 : 0xd3ab70,
       u,
       y + s * 0.43,
       v,
-      0.247 * s,
-      0.154 * s,
-      0.247 * s,
+      0.148 * s,
+      0.091 * s,
+      0.148 * s,
       0,
       0,
       0.12,
@@ -281,6 +282,46 @@ for (let i = 0; i < 55; i++) {
     );
     if (!j) lanternLights.push(u, y + s * 0.4, v);
   }
+}
+// Broken sandstone path and a split-rail fence along the brow of the hill.
+for (let i = 0; i < 11; i++) {
+  const z = -10.9 - i * 0.55,
+    x = 11.8 + 0.51 * Math.cos(z);
+  ornament(
+    "pearl",
+    i % 2 ? 0x827969 : 0x93826a,
+    x,
+    surfaceHeight(x, z) - 0.09,
+    z,
+    0.54,
+    0.16,
+    0.36,
+    0.045,
+    i * 0.35,
+    -0.02,
+  );
+}
+for (let i = 0; i < 6; i++) {
+  const x = 13.45 + i * 0.86,
+    z = -18.35 + i * 0.56,
+    y = surfaceHeight(x, z);
+  ornament("brick", 0x745139, x, y + 0.32, z, 0.112, 0.82, 0.116, 0, -0.58, 0.06 * Math.cos(i));
+  if (i === 0) continue;
+  const prev = surfaceHeight(x - 0.86, z - 0.56);
+  for (const h of [0.24, 0.54])
+    ornament(
+      "brick",
+      0x906342,
+      x - 0.43,
+      (y + prev) * 0.5 + h,
+      z - 0.28,
+      1.12,
+      0.09,
+      0.078,
+      0,
+      -0.58,
+      Math.atan(y - prev),
+    );
 }
 buildOrchard();
 const lightCloud = new THREE.Points(

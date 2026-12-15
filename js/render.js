@@ -12,13 +12,13 @@ $("stage").appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 // Meshes that spell aiming and clicks can hit.
 const rayTargets = [];
-scene.fog = new THREE.Fog(daylight.fogColor, 15, 85);
+scene.fog = new THREE.Fog(daylight.fogColor, 9, 71);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.03, 700);
 camera.position.set(0, 1.6, 0);
 const player = new THREE.Group();
 player.add(camera);
 scene.add(player);
-scene.add(new THREE.HemisphereLight(0xcfc5ff, 0x977bb4, 0.58));
+scene.add(new THREE.HemisphereLight(0xdbeaff, 0xc0a181, 0.68));
 const sun = new THREE.DirectionalLight(daylight.sunColor, 0.64);
 sun.position.copy(daylight.sunOffset);
 scene.add(sun, sun.target);

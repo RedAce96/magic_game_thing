@@ -26,7 +26,7 @@ const tide = (() => {
   const aperture = { value: 0 };
   // Keep the pod's real perspective and stereo separation. Behind the
   // threshold, clip each eye's sightline to the opening and reserve a thin
-  // slice of the depth buffer in front of the painted sea for the swimmers.
+  // slice of the depth buffer in front of the painted gorge for the swimmers.
   const toGate = { value: new THREE.Matrix4() };
   const portalView = `
     uniform mat4 toGate;
@@ -50,11 +50,20 @@ const tide = (() => {
         gl_Position.z=gl_Position.w*compressed.z/compressed.w;
       }
     }`;
-  const portalMask = `
+  const gateEdge = `
+    uniform float aperture,t;
+    float openingRadius(vec2 p){
+      vec2 q=p/vec2(8.48,6.42);
+      float a=atan(q.y,q.x);
+      float edge=1.+.055*sin(3.*a+t*.24)+.024*sin(7.*a-t*.38)+.009*cos(13.*a+t*.52);
+      return length(q)/(max(.0001,aperture)*edge);
+    }`;
+  const portalMask =
+    gateEdge +
+    `
     varying vec3 sight;
-    uniform float aperture;
     void maskGate(){
-      if(sight.z<0. && length(sight.xy)>6.32*aperture)discard;
+      if(sight.z<0. && openingRadius(sight.xy)>1.)discard;
     }`;
   for (const mat of [gold, dark]) {
     mat.onBeforeCompile = (shader) => {
@@ -87,8 +96,20 @@ const tide = (() => {
    p.z+=tail*.28*cos(t*1.8+p.x*.74);
    return p;
  }`;
+  // Borrow the actual cloud colour along each eye ray. The nearer portal
+  // swimmers retain their markings while the distant whale fades into the air.
+  const aerialPaint =
+    skyPaint +
+    `
+    vec3 aerial(vec3 col,vec3 eye){
+      vec3 direction = -normalize(eye)*mat3(viewMatrix);
+      vec3 air = mix(vec3(.46,.70,.94),skyPaint(direction),.51);
+      float depth=max(0.,-sight.z);
+      air=mix(air,vec3(1.,.86,.68),smoothstep(0.,14.,depth));
+      return mix(col,air,1.-exp(-length(eye)*.0104-depth*.011));
+    }`;
   const skin = new THREE.ShaderMaterial({
-    uniforms: { t: clock, toGate, aperture },
+    uniforms: { t: clock, toGate, aperture, valley: { value: valleyPaint }, tide: tideLight },
     side: THREE.DoubleSide,
     vertexShader:
       swim +
@@ -102,8 +123,8 @@ const tide = (() => {
     }`,
     fragmentShader:
       portalMask +
+      aerialPaint +
       `
-   uniform float t;
    varying vec3 loc,n,eye;
    float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.54);}
    void main(){
@@ -113,28 +134,38 @@ const tide = (() => {
     float x=loc.x,y=loc.y,z=abs(loc.z);
     float h=atan(y,z+.0001);
     float l=.5+.5*dot(N,normalize(vec3(-.4,.83,.37)));
-    vec3 teal=vec3(.055,.74,.8),ink=vec3(.065,.08,.31);
-    vec3 col=mix(ink,vec3(.33,.21,.65),smoothstep(.0,1.6,y));
+    vec3 teal=vec3(.41,.56,.62),ink=vec3(.11,.21,.33);
+    vec3 col=mix(ink,vec3(.27,.43,.55),smoothstep(.0,1.6,y));
     float w=h+.12*sin(2.*x+1.4*h)+.07*sin(4.*x+h);
     col=mix(col,teal,.74*exp(-4.*abs(w-.31)));
-    float jaw=h+.31+.12*cos(x*1.26);
+    float jaw=h+.33+.072*cos(x*1.26)-.34*smoothstep(2.8,4.46,x);
     float pleat=.5+.5*cos(38.*jaw+2.*sin(x*.9));
-    vec3 belly=mix(vec3(.42,.61,.91),vec3(.99,.87,.85),.48+.28*pleat+.23*l);
+    vec3 belly=mix(vec3(.49,.55,.61),vec3(1.,.95,.81),.48+.28*pleat+.23*l);
     col=mix(col,belly,1.-smoothstep(-.035,.03,jaw));
-    col*=.68+.46*l;
+    // Broken brush marks follow the curvature of the back.
+    vec2 daub=vec2(x*5.,h*13.);
+    daub.y+=sin(daub.x*.53)+sin(daub.x*.81+daub.y*.31);
+    float grain=hash(floor(daub))+.5*hash(floor(daub*2.7));
+    col+=smoothstep(-.45,.17,h)*(.26*grain-.124);
+    col+=.13*max(0.,sin(3.*x+sin(7.*h)))*grain;
+    col*=.66+.4*l;
     vec3 honey=vec3(1.,.79,.38);
-    col+=honey*exp(-85.*abs(jaw));
+    col*=1.-.64*exp(-50.*abs(jaw))*smoothstep(2.,3.,x);
+    float pupil=length(vec2(x-2.99,y+.14));
+    col=mix(col,vec3(.035,.072,.12),1.-smoothstep(.073,.109,pupil));
+    col+=honey*.6*exp(-80.*abs(pupil-.115));
     // Gold filigree and a field of luminous plankton across the back.
     float line=h-.27-.24*sin(x*1.63+.4);
     float band=smoothstep(0.,.18,h)*smoothstep(0.,.5,2.2-x);
-    col+=band*(honey*exp(-60.*abs(line))+.38*vec3(.4,1.,1.)*exp(-52.*abs(line-.09)));
+    col+=.18*band*(honey*exp(-60.*abs(line))+.38*vec3(.4,1.,1.)*exp(-52.*abs(line-.09)));
     vec2 uv=vec2(x*6.,h*8.);
     vec2 id=floor(uv);
     float r=hash(id);
     vec2 d=fract(uv)-.2-.6*vec2(r,hash(id+9.));
     float dots=1.-smoothstep(.025,.085+.09*r,length(d));
-    col+=smoothstep(-.17,.12,h)*dots*(.3+.7*r)*(.78+.22*sin(t*3.+r*30.))*vec3(.8,1.,1.);
-    col+=rim*mix(vec3(.24,.95,1.),vec3(1.,.48,.83),smoothstep(0.,1.,y));
+    col+=.62*smoothstep(-.17,.12,h)*dots*(.3+.7*r)*(.78+.22*sin(t*3.+r*30.))*vec3(.8,1.,1.);
+    col+=rim*vec3(.27,.31,.32);
+    col=aerial(col,eye);
     gl_FragColor=vec4(col,1.);
    }`,
   });
@@ -178,38 +209,42 @@ const tide = (() => {
   }
   const body = surface(86, 52, (u, v) => {
     const p = profile.getPoint(u);
-    return [p.x, p.y * Math.sin(v * tau), p.z * Math.cos(v * tau)];
+    return [p.x, p.y * Math.sin(v * tau) - 0.12 * Math.max(0, p.x - 2.6), p.z * Math.cos(v * tau)];
   });
   const fins = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { t: clock, toGate, aperture },
+    uniforms: { t: clock, toGate, aperture, valley: { value: valleyPaint }, tide: tideLight },
     vertexShader:
       swim +
       `
-    varying vec2 q;
+    varying vec3 finEye; varying vec2 q;
     void main(){
       q=uv;vec3 p=position;
       if(p.x> -3.4){
-        float a=.47*sin(t*1.74-uv.x*1.55)-.24;
+        float a=.31*sin(t*1.74-uv.x*1.55)-.47;
         float side=sign(p.z);
         float span=abs(p.z)-1.;
         p.y+=span*sin(a);
         p.z=side*(1.+span*cos(a));
       }
-      crossGate(modelViewMatrix*vec4(flex(p),1.));
+      vec4 mv=modelViewMatrix*vec4(flex(p),1.);
+      finEye=-mv.xyz;
+      crossGate(mv);
     }`,
     fragmentShader:
       portalMask +
+      aerialPaint +
       `
-    varying vec2 q;
+    varying vec3 finEye; varying vec2 q;
     void main(){
       maskGate();
       float v=q.y;
       float rib=.5+.5*cos(53.*v+3.*sin(q.x*3.));
-      vec3 c=mix(vec3(.12,.14,.44),vec3(.16,.87,.91),q.x);
-      c=mix(c,vec3(.98,.64,.96),smoothstep(.54,1.,v));
+      vec3 c=mix(vec3(.13,.23,.35),vec3(.4,.55,.66),q.x);
+      c=mix(c,vec3(.96,.89,.72),smoothstep(.54,1.,v));
       c+=.19*pow(rib,6.)*q.x;
-      c+=vec3(1.,.76,.38)*(1.-smoothstep(.01,.05,min(v,1.-v)));
+      c+=vec3(.23,.19,.13)*(1.-smoothstep(.01,.05,min(v,1.-v)));
+      c=aerial(c,finEye);
       gl_FragColor=vec4(c,1.);
     }`,
   });
@@ -266,196 +301,98 @@ const tide = (() => {
     return group;
   }
   const pod = [visitor(1.48), visitor(0.58), visitor(0.41)];
+  // A solitary whale circles beyond the glades. Its clock runs independently
+  // so the portal never clips it or resets its stroke during a Reveal.
+  const migrant = new THREE.Group();
+  scene.add(migrant);
+  const drift = { value: 10 };
+  for (const [geometry, source] of [[body, skin], ...wings.map((wing) => [wing, fins])]) {
+    const material = source.clone();
+    material.uniforms.t = drift;
+    material.uniforms.valley = source.uniforms.valley;
+    material.uniforms.tide = tideLight;
+    mesh(migrant, geometry, material);
+  }
+  migrant.scale.set(4.52, 3.38, 4.07);
   const gate = new THREE.Group();
   root.add(gate);
   gate.position.set(-6, 10, -22);
   gate.rotation.set(0.34, 0.26, 0, "YXZ");
-  // A window into a second sea. Each eye samples the landscape along its
-  // own sightline, at different depths for the skyline and the near cliffs.
-  function shoreline(near) {
-    const c = document.createElement("canvas");
-    c.width = 1536;
-    c.height = 768;
-    const g = c.getContext("2d");
-    g.translate(768, 490);
-    const paint = (color, points) => {
-      g.fillStyle = color;
-      g.beginPath();
-      for (const [x, y] of points) g.lineTo(x, y);
-      g.closePath();
-      g.fill();
-    };
-    function tower(x, y, w, h) {
-      g.fillStyle = "#93569b";
-      g.fillRect(x - w, y - h, w * 2, h);
-      g.fillStyle = "#ffb18c";
-      g.fillRect(x - w, y - h, w * 0.66, h);
-      paint("#533d89", [
-        [x - w * 1.47, y - h],
-        [x, y - h - w * 3.15],
-        [x + w * 1.47, y - h],
-      ]);
-      g.fillStyle = "#ffe7a4";
-      for (let j = 0; j < 3; j++) g.fillRect(x - w * 0.4, y - h + 8 + j * 21, w * 0.38, 11);
-      g.fillRect(x - 1, y - h - w * 4, 2, w);
-      paint("#fe608c", [
-        [x, y - h - w * 4],
-        [x + w * 1.55, y - h - w * 3.7],
-        [x, y - h - w * 3.48],
-      ]);
-    }
-    if (!near) {
-      for (let j = 0; j < 2; j++) {
-        for (let i = -12; i < 12; i++) {
-          const x = i * 72,
-            h = 68 + 39 * Math.sin(i * 13 + j) + 32 * Math.cos(i * 3.7) - j * 29;
-          paint(j ? "#bf81ad" : "#e89ca5", [
-            [x - 120, 4],
-            [x, h * -1],
-            [x + 100, 4],
-          ]);
-        }
-      }
-      for (let i = -4; i < 5; i++) {
-        const x = 134 + i * 29;
-        tower(x, 0, i === 0 ? 23 : 13, 70 + 132 * Math.exp(-0.28 * i * i) + 21 * Math.cos(i * 4));
-      }
-      for (let i = -9; i <= 9; i++) {
-        g.fillStyle = "#664687";
-        g.fillRect(i * 52, -38, 52, 45);
-        g.globalCompositeOperation = "destination-out";
-        g.beginPath();
-        g.arc(i * 52 + 26, 1, 21, Math.PI, Math.PI * 2);
-        g.fill();
-        g.globalCompositeOperation = "source-over";
-      }
-      g.fillStyle = "#ffc080";
-      g.fillRect(-468, -39, 988, 4);
-    } else {
-      for (const s of [-1, 1]) {
-        g.save();
-        g.scale(s, 1);
-        paint("#313174", [
-          [157, 1],
-          [197, -24],
-          [216, -72],
-          [282, -89],
-          [330, -157],
-          [479, -158],
-          [780, -260],
-          [780, 1],
-        ]);
-        for (let i = 0; i < 17; i++) {
-          const x = 218 + i * 22,
-            y = -(x - 150) * 0.48 - 19;
-          g.fillStyle = "#422865";
-          g.fillRect(x, y, 5, 79);
-          g.beginPath();
-          g.ellipse(x, y, 34, 16 + (i % 4) * 3, 0, 0, tau);
-          g.fill();
-          g.fillStyle = i % 2 ? "#bb447e" : "#f56383";
-          g.beginPath();
-          g.ellipse(x - 6, y - 9, 30, 14, 0, 0, tau);
-          g.fill();
-        }
-        g.restore();
-      }
-    }
-    return new THREE.CanvasTexture(c);
-  }
-
-  mesh(
+  // The opening cuts through a fixed landscape. Only the mask expands:
+  // mountains, falls and whales keep their world scale as the gap widens.
+  const gorge = surface(96, 80, (u, v) => {
+    const x = (u - 0.5) * 3.6,
+      y = (v - 0.5) * 3.6;
+    const west = 1 - soft(-0.52, -0.18, x + 0.11 * y);
+    const east = soft(0.53, 0.91, x - 0.16 * y);
+    const cliffs = Math.max(west, east) * (1 - soft(0.23, 0.84, y));
+    const cloud = 1 - soft(-0.96, -0.57, y);
+    const depth = 135 - 93 * Math.max(cliffs, cloud);
+    // Project reference rays from the trailhead onto the relief. Outside
+    // the central painting the extra margin covers lateral head movement.
+    const scale = 1 + depth / 24.6;
+    return [x * 6.32 * scale, y * 6.32 * scale, -depth];
+  });
+  const opening = mesh(
     gate,
-    new THREE.CircleGeometry(6.32, 96),
+    gorge,
     new THREE.ShaderMaterial({
       uniforms: {
         aperture,
+        toGate,
         t: clock,
-        farBank: { value: shoreline(false) },
-        nearBank: { value: shoreline(true) },
+        tide: tideLight,
+        valley: { value: valleyPaint },
+        cliff: { value: new THREE.TextureLoader().load("assets/cloudfall.jpg") },
       },
       side: THREE.DoubleSide,
-      vertexShader: `varying vec2 p,ray;
-    void main(){
-      p=position.xy/6.32;
-      vec4 v=modelViewMatrix*vec4(position,1.);
-      vec3 sight=normalize(v.xyz*mat3(modelViewMatrix));
-      ray=sight.xy/max(.35,abs(sight.z));
-      gl_Position=projectionMatrix*v;
-    }`,
-      fragmentShader: `varying vec2 p,ray;
-    uniform sampler2D farBank,nearBank;
-    uniform float t,aperture;
-    void main(){
-      float radius=length(p);
-      vec2 q=aperture*p+.036*sin(26.*radius-t*4.)*smoothstep(.78,1.,radius)*p;
-      float h=q.y+.16+ray.y*.63;
-      float wave=sin(193.*h+1.8*sin(19.*q.x+t)+2.*t)+.6*sin(82.*h-18.*q.x-t*3.);
-      bool sea=h<0.;
-      float y=sea?-h*.7+.017*wave:h;
-      float x=q.x+ray.x*1.37+(sea?.024*wave:0.);
-      vec3 col=mix(vec3(1.,.64,.32),vec3(1.,.37,.52),smoothstep(.03,.43,y));
-      col=mix(col,vec3(.19,.09,.51),smoothstep(.28,1.23,y));
-      float sun=length(vec2(x+.41,y-.34));
-      col+=vec3(.52,.39,.19)*exp(-sun*4.);
-      col=mix(col,vec3(1.,1.,.78),1.-smoothstep(.212,.222,sun));
-      vec4 far=texture2D(farBank,vec2(.5+x*.245, .362+y*.49));
-      col=mix(col,far.rgb,far.a);
-      vec4 near=texture2D(nearBank,vec2(.5+(q.x+.32*ray.x)*.21,.362+y*.46));
-      col=mix(col,near.rgb,near.a);
-      if(sea){
-        col=mix(col,vec3(.07,.36,.69),.34-.5*h);
-        col+=vec3(1.,.85,.48)*smoothstep(.52,1.4,wave)*exp(-abs(x+.41)*6.);
-        col+=vec3(.19,.88,1.)*smoothstep(1.22,1.56,wave)*.63;
-      }
-      col+=vec3(1.,.75,.32)*exp(-28.*abs(1.-radius));
-      gl_FragColor=vec4(col,1.);
-    }`,
+      vertexShader: `
+      uniform mat4 toGate;
+      varying vec3 local,eye;
+      varying vec2 paintUV;
+      void main(){
+        local=position;
+        eye=(toGate*vec4(cameraPosition,1.)).xyz;
+        paintUV=(uv-.5)*1.44+.5;
+        // Rasterise behind the pod but in front of distant garden scenery.
+        vec3 delta=local-eye;
+        vec3 cut=eye+delta*(-eye.z/delta.z);
+        vec4 projected=projectionMatrix*modelViewMatrix*vec4(cut,1.);
+        gl_Position=projected*(delta.z/-max(eye.z,.001));
+      }`,
+      fragmentShader:
+        skyPaint +
+        gateEdge +
+        `
+      uniform sampler2D cliff;
+      uniform mat4 toGate;
+      varying vec3 local,eye;
+      varying vec2 paintUV;
+      void main(){
+        vec3 delta=local-eye;
+        vec2 p=eye.xy-delta.xy*(eye.z/delta.z);
+        float rim=openingRadius(p);
+        if(rim>1. || eye.z<=0.)discard;
+        vec2 uv=paintUV;
+        vec3 rock=texture2D(cliff,uv).rgb;
+        // Light on falling spray follows the two painted cataracts.
+        float fall=abs(uv.x-(.314-.066*uv.y));
+        float ribbon=1.-smoothstep(.004,.021,fall);
+        float spray=ribbon*smoothstep(.29,.49,uv.y)*(1.-smoothstep(.66,.69,uv.y));
+        float glint=sin(uv.y*113.+uv.x*52.+t*7.)*sin(uv.x*385.+uv.y*32.+t*3.);
+        rock+=vec3(.14,.17,.18)*spray*(.55+.45*glint);
+        vec3 air=skyPaint(normalize(delta*mat3(toGate)));
+        float margin=max(abs(uv.x-.5),abs(uv.y-.5));
+        float mist=smoothstep(.74,1.,rim);
+        vec3 col=mix(rock,air,max(mist,smoothstep(.45,.5,margin)));
+        float gleam=exp(-abs(rim-.89)*40.);
+        col+=vec3(1.,.73,.36)*(.11*gleam+.065*sin(mist*3.14159));
+        gl_FragColor=vec4(col,1.);
+      }`,
     }),
   );
-  // A single painted radial chart on a transparent disc.
-  const chart = document.createElement("canvas");
-  chart.width = chart.height = 1024;
-  const ctx = chart.getContext("2d");
-  ctx.translate(512, 512);
-  ctx.strokeStyle = "#fff2a9";
-  ctx.fillStyle = "#fff6b5";
-  ctx.lineWidth = 2;
-  for (const r of [308, 319, 397, 437, 442]) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, tau);
-    ctx.stroke();
-  }
-  for (let i = 0; i < 120; i++) {
-    ctx.rotate(tau / 120);
-    ctx.fillRect(-1, 402, 2, i % 5 ? 10 : 29);
-    if (i % 10 === 0) {
-      ctx.beginPath();
-      ctx.moveTo(0, 492);
-      ctx.lineTo(17, 442);
-      ctx.lineTo(0, 414);
-      ctx.lineTo(-17, 442);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(0, 310, 78, 84, 0, 0, tau);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, 353, 9, 0, tau);
-      ctx.fill();
-    }
-  }
-  const chartMat = basic(0xffca82, {
-    map: new THREE.CanvasTexture(chart),
-    transparent: true,
-    side: THREE.DoubleSide,
-    fog: false,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const wheel = mesh(gate, new THREE.PlaneGeometry(20.8, 20.8), chartMat);
-  wheel.position.z = 0.04;
-  const haze = shine(gate, 0, 0, -0.5, 22, 0x9867ff, 0.72);
+  opening.frustumCulled = false;
+  const haze = shine(gate, 0, 0, -0.5, 21, 0xffd080, 0.12);
   const spark = shine(gate, 0, 0, 0.1, 12, 0xffdf91, 1);
   const arc = new THREE.ShaderMaterial({
     uniforms: { t: clock, fade: tideLight },
@@ -471,12 +408,12 @@ const tide = (() => {
    }`,
     fragmentShader: `varying vec2 q;uniform float t,fade;
     void main(){
-      float a=q.x*56.;
-      float fold=.52+.48*sin(a*2.+sin(a*3.-t)+t);
-      float stripe=.67+.2*sin(34.*a+t)+.13*sin(79.*a);
-      float light=(.36+.64*fold)*stripe*pow(1.-q.y,2.)*smoothstep(0.,.06,q.y);
-      vec3 color=mix(vec3(.04,1.,.8),vec3(.77,.26,1.),smoothstep(.0,.75,q.y+.2*sin(a*.2+t*.5)));
-      gl_FragColor=vec4(color,fade*light*.83*smoothstep(0.,.13,min(q.x,1.-q.x)));
+      // Long, broken streaks of gold sweep out horizontally with the breeze.
+      float a=q.x*15.-t*.69;
+      float v=q.y-.22-.032*sin(a)-.015*sin(2.7*a+t);
+      float wisp=exp(-abs(v)*22.)+.49*exp(-abs(v+.06*sin(a*1.6+t))*97.);
+      float gap=smoothstep(.0,.58,.46+.54*cos(a*.79));
+      gl_FragColor=vec4(1.,.81,.42,fade*wisp*gap*.18*smoothstep(0.,.17,min(q.x,1.-q.x)));
     }`,
   });
   for (let i = 0; i < 2; i++) {
@@ -487,8 +424,8 @@ const tide = (() => {
     );
     curtain.renderOrder = -2;
   }
-  // Starlight rises from the ground, then streams behind the passing whales.
-  const count = LOWEND ? 950 : 2100;
+  // Pollen rises from the ground, then streams behind the passing whales.
+  const count = LOWEND ? 270 : 520;
   const seeds = [];
   for (let i = 0; i < count; i++) seeds.push(Math.random(), Math.random(), Math.random());
   const dust = new THREE.BufferGeometry();
@@ -511,9 +448,9 @@ const tide = (() => {
        pos=vec3(-6.*p+r*cos(a),10.*p+r*sin(a),-4.-18.*p);
      }
      vec4 mv=modelViewMatrix*vec4(pos,1.);
-     power=.62*fade*sin(p*3.14159)*(.63+.37*sin(t*4.+u*73.));
-     tint=mix(vec3(1.,.69,.25),vec3(.38,1.,.97),v);
-     gl_PointSize=clamp((36.+100.*h)/-mv.z,2.,28.);
+     power=.43*fade*sin(p*3.14159)*(.63+.37*sin(t*4.+u*73.));
+     tint=mix(vec3(1.,.69,.25),vec3(1.,.96,.71),v);
+     gl_PointSize=clamp((30.+80.*h)/-mv.z,2.,28.);
      gl_Position=projectionMatrix*mv;
    }`,
       fragmentShader: `varying float power;varying vec3 tint;
@@ -571,7 +508,7 @@ const tide = (() => {
     const size = [1.48, 0.58, 0.41][i] * (1 - soft(8.1, 10.7, time));
     group.scale.setScalar(size);
     group.visible = size > 0.001;
-    // The additive sprite is only needed once the crown clears the sea.
+    // The additive sprite is only needed once the crown clears the gorge.
     group.userData.halo.material.opacity = 0.82 * soft(0, 0.55, time);
   }
   // Sample the actual swimming flukes at fixed intervals. A short history
@@ -590,7 +527,7 @@ const tide = (() => {
       float v=q.y*2.-1.;
       float line=exp(-abs(v)*18.)+.4*exp(-abs(v-.46*sin(q.x*17.+t*3.))*32.);
       float mist=exp(-v*v*5.);
-      vec3 col=mix(vec3(.18,.85,1.),vec3(.87,.36,.88),q.x);
+      vec3 col=mix(vec3(1.,.89,.62),vec3(.81,.79,.54),q.x);
       gl_FragColor=vec4(col*.42*mist+vec3(1.,.88,.52)*line,pow(1.-q.x,1.4));
     }`,
   });
@@ -647,7 +584,6 @@ const tide = (() => {
     if (Math.hypot(direction.x, direction.z) < 0.1) camera.getWorldDirection(forward);
     else forward.copy(direction);
     root.rotation.y = Math.atan2(-forward.x, -forward.z);
-    gate.scale.setScalar(1);
     gate.updateWorldMatrix(true, false);
     toGate.value.copy(gate.matrixWorld).invert();
     for (const [i, f] of [392, 587, 784, 988, 1175, 1568].entries())
@@ -659,6 +595,10 @@ const tide = (() => {
     tideLight.value = 0;
   }
   function update(dt) {
+    const a = 0.008 * clockT - 0.576;
+    drift.value = 10 + clockT * 0.39;
+    migrant.position.set(-111 * Math.sin(a), 35 + 3 * Math.sin(a * 4), -111 * Math.cos(a));
+    migrant.rotation.set(-0.39 + 0.12 * Math.sin(a * 5), Math.PI + a, 0.08 * Math.cos(a * 4), "YXZ");
     if (age < 0) return;
     age += dt;
     clock.value = age;
@@ -670,10 +610,8 @@ const tide = (() => {
     const open = soft(0, 1.45, age) * (1 - soft(7.8, 10.7, age));
     aperture.value = open;
     gate.visible = open > 0.001;
-    gate.scale.setScalar(open);
-    wheel.rotation.z = age * 0.23;
-    chartMat.opacity = open * 0.78;
-    haze.material.opacity = 0.39 * open;
+    spark.scale.setScalar(10 * open);
+    haze.material.opacity = 0.07 * open;
     spark.material.opacity = open * (1 - soft(0.35, 1.48, age));
     for (const [beat, note] of [
       [1.45, 196],

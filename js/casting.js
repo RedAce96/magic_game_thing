@@ -34,17 +34,17 @@ let toastT = 0;
 function showMsg(a, color, b = "") {
   const g = label.g;
   g.clearRect(0, 0, 1024, 232);
-  g.fillStyle = "rgba(14,18,36,.8)";
+  g.fillStyle = "rgba(24,40,32,.88)";
   g.beginPath();
   g.roundRect ? g.roundRect(8, 8, 1008, 216, 40) : g.rect(8, 8, 1008, 216);
   g.fill();
-  g.fillStyle = color;
+  g.fillStyle = "#" + new THREE.Color(color).lerp(new THREE.Color(0xfff1c1), 0.4).getHexString();
   g.font = "700 64px system-ui,sans-serif";
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(a, 512, b ? 84 : 116, 980);
   if (b) {
-    g.fillStyle = "#dfe4ff";
+    g.fillStyle = "#fff2cf";
     g.font = "400 44px system-ui,sans-serif";
     g.fillText(b, 512, 166, 980);
   }
@@ -76,21 +76,6 @@ function leanDir(deg, toward) {
     side = Math.sin(a) * LEAN * RING2_WIDE;
   return new V3(side, Math.cos(a) * RING2_TALL, toward ? side : -side);
 }
-// A soft pool of night behind the sparks keeps the bright sky from washing them out.
-const veilGeometry = new THREE.PlaneGeometry(0.69, 0.69);
-const veilTexture = (() => {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d"),
-    wash = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-  wash.addColorStop(0, "#43275240");
-  wash.addColorStop(0.35, "#39205396");
-  wash.addColorStop(0.49, "#45275c75");
-  wash.addColorStop(1, "#45275c00");
-  g.fillStyle = wash;
-  g.fillRect(0, 0, 256, 256);
-  return new THREE.CanvasTexture(c);
-})();
 function nearestSlot(local) {
   let best = -1,
     bd = -2;
@@ -133,13 +118,6 @@ function buildRing() {
   );
   center.renderOrder = 999;
   grp.add(center);
-  const guide = new THREE.Mesh(
-    veilGeometry,
-    basic(0xffffff, { map: veilTexture, transparent: true, opacity: 0, depthTest: false, depthWrite: false }),
-  );
-  guide.renderOrder = 995;
-  grp.add(guide);
-  grp.userData.guide = guide;
   const two = TWO_RINGS && cast.level === "verb";
   if (TWO_RINGS) grp.scale.setScalar(RING2_SCALE);
   if (two) for (const [, label] of RING2_SLOTS) slots.push({ label });
@@ -253,7 +231,6 @@ function updateCast(dt) {
   r.userData.meshes.forEach((m, i) => {
     if (m) m.userData.animate(clockT, vis, i === hover ? 1 : 0);
   });
-  r.userData.guide.material.opacity = cast.level === "done" ? 0 : vis;
   r.userData.links.userData.update(vis, hover);
   if (d > SELECT_R && cast.lock <= 0 && cast.level !== "done") pick(slot, hp);
   if (hp.distanceTo(cast.lastEmit) > 0.012) {

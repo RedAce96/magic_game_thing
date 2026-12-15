@@ -8,7 +8,28 @@ const gardenForms = {
   ball: new THREE.SphereGeometry(1, 12, 8),
   pearl: new THREE.SphereGeometry(1, 8, 5),
   cap: new THREE.CylinderGeometry(0.38, 1, 1, 12),
-  bud: new THREE.IcosahedronGeometry(1, 0),
+  // One scalloped corolla per flower, cupped around a golden pollen centre.
+  bloom: (() => {
+    const positions = [0, 0.38, 0],
+      colors = [1, 0.64, 0.16],
+      indices = [];
+    for (let i = 0; i < 20; i++) {
+      const a = (i * Math.PI) / 10,
+        r = i % 4 === 0 ? 0.48 : i % 2 ? 0.86 : 1;
+      const x = Math.sin(a),
+        z = Math.cos(a),
+        j = 1 + i * 2,
+        k = 1 + ((i + 1) % 20) * 2;
+      positions.push(0.32 * x, 0.19, 0.32 * z, r * x, r * 0.64 - 0.15, r * z);
+      colors.push(0.72, 0.43, 0.18, 1, 0.98, 0.93);
+      indices.push(0, j, k, j, j + 1, k, k, j + 1, k + 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    return geo;
+  })(),
   post: new THREE.CylinderGeometry(1, 1, 1, 10),
 
   brick: new THREE.BoxGeometry(),
@@ -28,17 +49,20 @@ function ornament(shape, tint, x, y, z, w, h = w, d = w, rx = 0, ry = 0, rz = 0,
 const skyBlockers = [];
 function buildOrchard(parent = scene) {
   for (const { geo, lit, items } of orchardGroups.values()) {
-    const mesh = new THREE.InstancedMesh(geo, lit ? basic(0xffffff) : toon(0xffffff, 0.105), items.length);
+    const mesh = new THREE.InstancedMesh(geo, lit ? basic(0xffffff) : toon(0xffffff, 0.025), items.length);
     items.forEach(([matrix, color], i) => {
       mesh.setMatrixAt(i, matrix);
       mesh.setColorAt(i, color);
     });
+    if (geo === gardenForms.bloom)
+      mesh.material = basic(0xffffff, { vertexColors: true, side: THREE.DoubleSide });
     if (geo === gardenForms.tuft) {
       mesh.material = basic(0xffffff, { map: blossomPaint() });
     }
+    mesh.castShadow = geo === gardenForms.tuft;
     mesh.receiveShadow = !lit;
     parent.add(mesh);
-    if (geo !== gardenForms.stem && geo !== gardenForms.bud) skyBlockers.push(mesh);
+    if (geo !== gardenForms.stem && geo !== gardenForms.bloom) skyBlockers.push(mesh);
   }
   orchardGroups.clear();
 }
@@ -101,7 +125,7 @@ const blossomTufts = [];
 function wishingTree(x, z, s, seed) {
   const y = surfaceHeight(x, z);
   const pt = (u, v, w, r) => [x + u * s, y + v * s, z + w * s, r * s];
-  const wood = 0x743950;
+  const wood = 0x805539;
   limb(
     [
       pt(0, -0.44, 0, 1.55),
@@ -149,7 +173,7 @@ function wishingTree(x, z, s, seed) {
         x0 = tip[0] + Math.cos(k) * s * 0.91,
         z0 = tip[2] + Math.sin(k) * s * 0.95,
         y0 = tip[1] + 0.58 * Math.sin(j * 4 + i) * s;
-      const col = [0xd34878, 0xf76c91, 0xff93a5, 0xffb2ba, 0xffd2ba][
+      const col = [0x657c41, 0x90a340, 0xb7bc45, 0xe1ce4b, 0xf3d150][
         Math.min(4, Math.floor(t * 3) + (j % 3))
       ];
       ornament("tuft", col, x0, y0, z0, s * 1.24, s * 0.78, s * 1.18, 0, k, 0.16 * Math.sin(k));
@@ -166,6 +190,7 @@ wishingTree(4.45, -22.5, 0.937, 0.65);
 wishingTree(-12, -15, 0.62, 1);
 wishingTree(-15, 8, 0.79, 2);
 wishingTree(11, 16, 0.92, 3);
+wishingTree(8.7, -14.9, 0.83, 5);
 wishingTree(19, -6, 0.62, 4);
 {
   const g = new THREE.BufferGeometry();
@@ -210,17 +235,18 @@ const paintedWood = basic(0xffffff, { vertexColors: true });
 const chimneys = [];
 function gardenCottage(parent, position, scale, yaw) {
   const cottage = new THREE.Mesh(gardenModels.Cottage, paintedWood);
+  cottage.castShadow = true;
   cottage.scale.setScalar(scale);
   cottage.position.copy(position);
   cottage.rotation.y = yaw;
   cottage.updateMatrix();
   parent.add(cottage);
   skyBlockers.push(cottage);
-  for (const [y, z] of [
-    [0.79, 1.23],
-    [2, 1.47],
+  for (const [x, y, z] of [
+    [-0.899, 0.93, 1.12],
+    [0.899, 0.93, 1.12],
   ]) {
-    const window = new V3(0, y, z).applyMatrix4(cottage.matrix);
+    const window = new V3(x, y, z).applyMatrix4(cottage.matrix);
     lanternLights.push(window.x, window.y, window.z);
   }
   chimneys.push(new V3(-0.73, 2.98, -0.23).applyMatrix4(cottage.matrix));
@@ -232,8 +258,7 @@ windowPane(4.3, sy + 2.62, -21.56, 0.34);
 for (const [x, z, s] of [
   [-6.4, -17, 0.8],
   [-9.1, -18.9, 1.27],
-  [9.1, -16, 0.89],
-  [11.85, -17.95, 1.23],
+  [12.12, -18.1, 0.85],
   [-13, 4, 1.12],
   [4, 14, 1.4],
   [-3, 16, 0.89],
@@ -247,5 +272,3 @@ for (const side of [-1, 1]) {
   ornament("gem", 0xffcf64, a.x, 3.62, a.z, 0.13, 0.33, 0.13, 0, 0, 0, true);
   strand(a, new V3(side * 10, 4.2, -15.5), 1.28, 7);
 }
-strand(new V3(-10, 4.8, -15.5), new V3(2, 6.25, -21), 0.83, 11);
-strand(new V3(7.2, 4.33, -21), new V3(14, 3.7, -12), 1.65, 8);
