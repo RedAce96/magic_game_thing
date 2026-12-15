@@ -5,8 +5,8 @@ const currentMath = `
  float beat(float phase){return pow(.5+.5*cos(TAU*phase),6.);}
  float current(float u,float t,float strand){
     float nearSpell=.5+.5*cos(TAU*u);
-    float spread=.005+.009*nearSpell;
-    return spread*(.6*sin(TAU*u-t*2.4+strand)+.37*sin(2.*TAU*u-t*3.8+strand*2.));
+    float spread=.008+.006*nearSpell;
+    return spread*(.6*sin(TAU*u-t*1.5+strand)+.37*sin(2.*TAU*u-t*2.3+strand*2.));
  }
  float pulseAt(float u,float t){return beat(u*.5-t*.57);}
 `;
@@ -24,9 +24,9 @@ function orbName(label) {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.font = "italic 72px Georgia,serif";
-  g.shadowColor = "#160a2f";
+  g.shadowColor = "#312813";
   g.shadowBlur = 19;
-  g.strokeStyle = "#1d112f";
+  g.strokeStyle = "#392c18";
   g.lineWidth = 7;
   g.lineJoin = "round";
   g.strokeText(label, 256, 66, 458);
@@ -55,12 +55,13 @@ const streamVertex = `
  uniform float phase;
  uniform vec3 tangent;
  attribute vec3 destination;
- varying float light,hot;
+ varying float light,hot,fibre;
  const float tau=6.283185;
  void main(){
   float t=time+seed;
   float k=position.x,h=position.y,j=position.z;
   bool thread=j<0.;
+  fibre=thread?-h:j;
   float a=tau*k,side=h>.5?1.:-1.;
   float p=fract(k+t*.37);
   vec3 v=charm(destination);
@@ -118,7 +119,7 @@ const streamVertex = `
   light*=.94+.25*surge;
   // Two springy loops carry the loose sparks. The charm only resolves
   // when the hand approaches, and unwinds along the same paths on retreat.
-  float drift=time*1.63+seed*5.;
+  float drift=time*1.18+seed*5.;
   float lane=thread?side:(h-.5)*2.;
   float theta=a+.43*lane+drift*.73;
   float radius=.62+.13*sin(3.*theta+drift)+.09*cos(2.*theta-drift*1.6);
@@ -127,21 +128,35 @@ const streamVertex = `
   wisp+=lane*vec3(.14*sin(3.*theta-drift),.15*cos(theta+drift),.24);
   wisp+=vec3(.16*sin(drift),.17*cos(drift*1.3),.16*sin(drift*.88));
   float gather=smoothstep(.03+.19*k,.9+.1*k,focus);
-  float loose=thread?1.:(h<.44?.31:.72);
+  float loose=thread?1.:(h<.44?.23:.43);
   v=mix(mix(v,wisp,loose),charm(destination),gather);
   vec4 mv=modelViewMatrix*vec4(v*.035,1.);
   gl_Position=projectionMatrix*mv;
-  gl_PointSize=clamp((thread?3.4:1.5+hot*2.6+focus)*disc*projectionMatrix[1][1]*.36/-mv.z,1.15,14.);
-  if(thread){light=.23+.04*surge;hot=.09;}
-  light*=.69-.56*gather;
+  gl_PointSize=clamp((thread?4.3:2.1+hot*4.8+focus)*disc*projectionMatrix[1][1]*.36/-mv.z,1.15,14.);
+  if(thread){light=.42+.09*surge;hot=.09;}
+  light*=.91-.69*gather;
  }`;
 const streamFragment = `
  uniform vec3 tint;uniform float visibility;
- varying float light,hot;
+ varying float light,hot,fibre;
  void main(){
    vec2 p=gl_PointCoord*2.-1.;
    float fade=max(0.,1.-dot(p,p));
-   gl_FragColor=vec4(mix(tint,vec3(1.),min(1.,hot*.76)),visibility*fade*fade*light);
+   vec3 pollen=vec3(1.,.89,.54);
+   vec3 amber=vec3(.56,.29,.074);
+   vec3 c=mix(tint,pollen,.24+.65*hot);
+   if(fibre<0.){
+     c=mix(fibre<-.5?amber:mix(tint,pollen,.33),vec3(1.,.95,.69),smoothstep(.33,.94,fade));
+   }else if(hot>.45){
+     // Little sunlit seed husks with a pointed tip.
+     fade*=smoothstep(.0,.52,1.-abs(p.x+.36*p.y)*1.7-abs(p.y)*.62);
+     c=mix(amber,pollen,fade);
+   }
+   if(fibre<0.){
+     c=mix(vec3(.42,.235,.057),c,smoothstep(.24,.53,fade));
+     fade=smoothstep(.05,.48,fade);
+   }
+   gl_FragColor=vec4(c,visibility*fade*light);
  }`;
 const families = [
   ["Force", "Push", "Pull", "Lift", "Slam", "Yank", "Fall"],
@@ -151,7 +166,7 @@ const families = [
   ["Create", "Crate", "Platform", "Orb"],
   ["Break", "Shatter", "Unmake", "Rain", "Volley", "Fault", "Burst"],
 ];
-const spectra = [...VERBS.map((name) => VC[name]), 0xbc9aff];
+const spectra = [...VERBS.map((name) => VC[name]), 0xe4b468];
 function spellOrb(data, dir, disc) {
   const root = new THREE.Group();
   root.position.copy(dir).multiplyScalar(SLOT_R);
@@ -206,7 +221,6 @@ function spellOrb(data, dir, disc) {
     new THREE.ShaderMaterial({
       ...overlay,
       uniforms,
-      blending: THREE.AdditiveBlending,
       vertexShader: streamVertex,
       fragmentShader: streamFragment,
     }),
@@ -217,7 +231,7 @@ function spellOrb(data, dir, disc) {
   root.add(stream);
   const halo = new THREE.Mesh(
     orbHalo,
-    basic(tint, { ...overlay, map: dotTex, blending: THREE.AdditiveBlending }),
+    basic(0xffda77, { ...overlay, map: dotTex, blending: THREE.AdditiveBlending }),
   );
   halo.renderOrder = 1000;
   root.add(halo);
@@ -243,7 +257,7 @@ function spellOrb(data, dir, disc) {
     uniforms.visibility.value = opacity;
     uniforms.focus.value = target;
     root.scale.setScalar(disc * (1 + target * 0.32));
-    halo.material.opacity = opacity * (0.32 + 0.1 * Math.sin(t * 3 + form) + target * 0.22);
+    halo.material.opacity = opacity * (0.09 + 0.035 * Math.sin(t * 3 + form) + target * 0.1);
     caption.visible = target > 0.04;
     caption.material.opacity = opacity * target;
   };
@@ -326,7 +340,6 @@ function connectOrbs(slots, two) {
   const mat = new THREE.ShaderMaterial({
     ...overlay,
     side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
     uniforms: { time: gardenTime, opacity: { value: 0 } },
     vertexShader: `attribute vec3 tint,across;attribute float activeLink;
    varying vec3 hue;varying vec2 q;varying float charge;
@@ -342,13 +355,24 @@ function connectOrbs(slots, two) {
      float surge=pulseAt(u,t);
      float y=q.y-current(u,t,0.)/.032;
      float silk=q.y-current(u,t,2.4)/.032;
-     float width=.29+.09*sin(TAU*flow);
-     float veil=exp(-y*y/(width*width));
-     float hem=exp(-abs(y+.5*width)*32.)+.72*exp(-abs(silk)*29.);
-     float stars=beat(flow*5.)*exp(-abs(silk)*43.);
-     vec3 pearl=vec3(1.,.89,.65);
-     vec3 color=mix(hue,pearl,.19)*(.46*veil+.44*hem)+pearl*(.78*stars+.2*hem);
-     gl_FragColor=vec4(color,opacity*(.73+.54*charge+.31*surge)*(1.-.64*pow(.5+.5*cos(TAU*u),3.)));
+     // A shaded edge keeps the fine filaments visible over both sky and foliage.
+     float d=min(abs(y),abs(silk)*1.48);
+     float gold=1.-smoothstep(.017,.064,d);
+     float edge=1.-smoothstep(.045,.107,d);
+     float knots=beat(flow*3.)*exp(-abs(silk)*13.);
+     float gleam=.5+.5*sin(TAU*flow);
+     vec3 color=mix(vec3(.31,.17,.053),vec3(1.,.74,.22),gold);
+     color=mix(color,vec3(1.,.98,.78),gold*(.35+.65*gleam)+knots*.65);
+     color=mix(color,hue,.18*(1.-gold));
+     float weight=.97*edge+.22*exp(-y*y*12.)+.47*knots;
+     // Pairs of tapered leaves ride the outer strand between charms.
+     float along=fract(u+.5)-.5;
+     float leafX=(abs(along)-.34)*12.;
+     float leafY=(silk-.18+.14*leafX)*10.;
+     float leaf=1.-smoothstep(.78,1.,leafX*leafX+abs(leafY));
+     color=mix(color,mix(vec3(.52,.32,.08),vec3(1.,.91,.5),clamp(.46+.52*leafX,0.,1.)),leaf);
+     weight=max(weight,leaf);
+     gl_FragColor=vec4(color,opacity*weight*(.86+.44*charge+.18*surge)*(1.-.72*pow(.5+.5*cos(TAU*u),3.)));
    }`,
   });
   const mesh = new THREE.Mesh(geo, mat);

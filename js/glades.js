@@ -2,7 +2,7 @@
 // so unseen details can be culled as a group on headsets.
 const districts = [];
 const gladeGold = 0xf5ac5d,
-  bark = 0x733550;
+  bark = 0x785037;
 function makeGlade(site, id) {
   const { x, z, dx, dz, tint } = site;
   const yaw = -site.angle;
@@ -35,7 +35,7 @@ function makeGlade(site, id) {
   for (let j = 0; j < 44; j++) {
     const v = 3 + j * 0.78,
       u = Math.sin(j * 1.47) * 0.22;
-    put("pearl", j % 2 ? 0xb2999b : 0xe3b49c, u, floor(u, v) - 0.085, v, 0.76, 0.14, 0.48);
+    put("pearl", j % 2 ? 0x867961 : 0x99866d, u, floor(u, v) - 0.085, v, 0.76, 0.14, 0.48);
     if (j % 5 === 1) {
       const side = j % 2 === 0 ? 1 : -1,
         w = side * 1.48,
@@ -87,8 +87,8 @@ function makeGlade(site, id) {
         v = -Math.cos(a) * 4.8,
         h = y + 4.8 + 1.6 * Math.cos(a);
       put("post", bark, u, (h + y) / 2, v, 0.19, h - y, 0.19);
-      put("pearl", 0xff985d, u, h + 0.13, v, 1.84, 1.03, 1.45);
-      put("pearl", 0xf95b77, u + 0.72, h + 0.63, v, 1.17, 0.85, 1.22);
+      put("pearl", 0xb7b345, u, h + 0.13, v, 1.84, 1.03, 1.45);
+      put("pearl", 0xdacd64, u + 0.72, h + 0.63, v, 1.17, 0.85, 1.22);
       put("brick", bark, u, h - 0.6, v + 1.26, 0.23, 0.24, 2.88);
       const drop = 1.21 + (i % 3) * 0.38;
       pivots.push({ origin: world(u, h - 0.61, v + 2.4), drop });
@@ -121,7 +121,7 @@ function makeGlade(site, id) {
       });
     }
   } else if (id === 2) {
-    // A cluster of crooked, warm-windowed houses with polka-dot roofs.
+    // A cluster of timber cottages facing the lane.
     for (let i = 0; i < 7; i++) {
       const u = (i - 3) * 2.76,
         v = -5.1 + Math.abs(i - 3) * 2.9,
@@ -176,7 +176,7 @@ function makeGlade(site, id) {
       const k = j * 2.4;
       put(
         "pearl",
-        j % 3 ? tint : 0xf15b92,
+        [0x788835, 0x9baa44, 0xb6af45, 0xbc913d][(i + j) % 4],
         u + s * Math.sin(k),
         base + (2.24 + j * 0.24) * s,
         v + s * Math.cos(k),
@@ -210,10 +210,10 @@ function makeGlade(site, id) {
     o.scale.setScalar(clear ? 0.01 : rand(0.8, 1.64));
     o.updateMatrix();
     clumps.setMatrixAt(i, o.matrix);
-    clumps.setColorAt(i, col.set(0x20616a).lerp(top, rand(0.02, 0.63)).multiplyScalar(0.74));
+    clumps.setColorAt(i, col.set(0x94a22f).lerp(top, rand(0.02, 0.25)));
     if (i % 18 === 0 && !clear) {
-      put("stem", 0x257f80, u, h + 0.2, v, 0.013, 0.44, 0.013);
-      put("bud", i % 36 ? tint : 0xffdaa6, u, h + 0.44, v, 0.069, 0.105, 0.069, 0, 0, true);
+      put("stem", 0x627532, u, h + 0.2, v, 0.013, 0.44, 0.013);
+      put("bloom", i % 36 ? tint : 0xffefba, u, h + 0.44, v, 0.088, 0.062, 0.088, 0.6, Math.sin(a), true);
     }
   }
   details.add(clumps);
@@ -243,7 +243,7 @@ function makeGlade(site, id) {
     embers.needsUpdate = true;
   });
   const home = world(-1.47, 1.08, 6);
-  lanternHare(home.x, surfaceHeight(home.x, home.z) + 1, home.z, 1, tint);
+  meadowHare(home.x, home.z, 1, yaw);
   const sign = document.createElement("canvas");
   sign.width = 512;
   sign.height = 120;

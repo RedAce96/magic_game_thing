@@ -5,12 +5,12 @@ const V3 = THREE.Vector3;
 const UP = new V3(0, 1, 0);
 const VERBS = ["Force", "Bind", "Shape", "Reveal", "Create", "Break"];
 const VC = {
-  Force: "#ff9663",
-  Bind: "#ffc64e",
-  Shape: "#70e5ec",
-  Reveal: "#b69aff",
-  Create: "#67ecad",
-  Break: "#ff779e",
+  Force: "#ed8843",
+  Bind: "#e8ae48",
+  Shape: "#5fa698",
+  Reveal: "#96bde0",
+  Create: "#a7c84f",
+  Break: "#ce6240",
 };
 const MOD_SLOTS = [0, 1, 5, 2, 4];
 const SLOT_R = 0.115,
@@ -60,7 +60,7 @@ const RING2_SCALE = 1.4,
   RING2_WIDE = 1.12, // the two rings are squat: wider than a circle and not as tall
   RING2_TALL = 0.82,
   LEAN = Math.SQRT1_2;
-const RING2_COLOR = "#b9a4ff";
+const RING2_COLOR = "#f0c675";
 const tv1 = new V3(),
   tv2 = new V3(),
   tq = new THREE.Quaternion();

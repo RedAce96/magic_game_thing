@@ -1,4 +1,4 @@
-// The sky gardens, lantern koi and path flowers all run without a cast.
+// The valley windmills, lantern koi and path flowers all run without a cast.
 // Bake small painted parts together once. Copies share a single geometry.
 const wonder = (() => {
   const { sin, cos, PI } = Math,
@@ -7,8 +7,8 @@ const wonder = (() => {
   const gold = 0xffca61,
     cream = 0xffefbc,
     plum = 0x54305d,
-    leaf = 0x41d7b2;
-  const paint = basic(0xffffff, { vertexColors: true, side: THREE.DoubleSide, fog: false });
+    leaf = 0x96a94b;
+  const paint = basic(0xffffff, { vertexColors: true, side: THREE.DoubleSide, fog: true });
   function model(draw) {
     const pos = [],
       rgb = [],
@@ -50,7 +50,7 @@ const wonder = (() => {
   const land = new THREE.CylinderGeometry(1, 0.26, 1, 11);
   function island(kind) {
     return model((part) => {
-      part(land, 0x694787, 0, -1.65, 0, 3.74, 3.3, 3.74);
+      part(land, 0x736353, 0, -1.65, 0, 3.74, 3.3, 3.74);
       for (let i = 0; i < 15; i++) {
         const a = i * 2.4,
           s = 0.65 + 0.44 * sin(i * 47);
@@ -63,7 +63,7 @@ const wonder = (() => {
           part(gem, cream, cos(a) * r, -drop, sin(a) * r, 0.23, 0.51, 0.23);
         }
       }
-      part(pearl, 0x5bc19c, 0, 0.27, 0, 3.52, 0.59, 3.52);
+      part(pearl, 0x88a14c, 0, 0.27, 0, 3.52, 0.59, 3.52);
       part(gem, 0xffbb7f, 0, -3.71, 0, 0.66, 1.34, 0.66);
       part(loop, gold, 0, -3.39, 0, 1, 1, 1, 0, 1.57);
       for (const i of [-1, 1]) {
@@ -73,7 +73,7 @@ const wonder = (() => {
           const a = k * 2.4;
           part(
             pearl,
-            [0xff82ae, 0xffb8ac, 0xde4c8e][k % 3],
+            [0xadbf54, 0xdabc52, 0x718c38][k % 3],
             x + 0.68 * cos(a),
             2.36 + k * 0.13,
             0.39 + 0.75 * sin(a),
@@ -87,7 +87,7 @@ const wonder = (() => {
         part(new THREE.CylinderGeometry(0.83, 1.36, 4.24, 16), 0xffddac, 0, 2.64, -0.49, 1);
         for (const y of [1, 3.5, 4.69])
           part(post, plum, 0, y, -0.49, 1.39 - y * 0.099, 0.16, 1.39 - y * 0.099);
-        part(cone, 0xdc5276, 0, 5.71, -0.49, 1.53, 2.29, 1.53);
+        part(cone, 0xbf562d, 0, 5.71, -0.49, 1.53, 2.29, 1.53);
         part(ball, gold, 0, 6.94, -0.49, 0.19);
         part(brick, plum, 0, 1.37, 0.79, 0.79, 1.32, 0.13);
         part(ball, cream, 0, 1.64, 0.89, 0.23, 0.23, 0.06);
@@ -100,8 +100,8 @@ const wonder = (() => {
           const x = i * 1.23,
             y = i ? 2.35 : 3.78,
             z = i ? 0.12 : -0.95;
-          part(post, 0xec9a85, x, y * 0.5 + 0.33, z, 0.73, y, 0.73);
-          part(cone, 0x5352a5, x, y + 1.35, z, 1.12, 2.25, 1.12);
+          part(post, 0xe2bf92, x, y * 0.5 + 0.33, z, 0.73, y, 0.73);
+          part(cone, 0x486570, x, y + 1.35, z, 1.12, 2.25, 1.12);
           part(gem, gold, x, y + 2.67, z, 0.15, 0.39, 0.15);
           for (let j = 0; j < 6; j++)
             part(
@@ -149,56 +149,33 @@ const wonder = (() => {
     part(ball, gold, 0, 0, 0.1, 0.39);
     part(ball, cream, 0, 0, 0.36, 0.2);
   });
-  const cascade = new THREE.ShaderMaterial({
-    uniforms: { t: gardenTime },
-    side: THREE.DoubleSide,
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `uniform float t; varying vec2 q;
-   void main(){q=uv;vec3 p=position;
-     float f=1.-uv.y;
-     p.x*=.81+f*.52;p.x+=f*(.46*sin(6.*f+t)+.28*sin(11.*f-t));
-     p.z+=.83*(1.-exp(-13.*f));
-     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-   }`,
-    fragmentShader: `uniform float t;varying vec2 q;
-   void main(){
-     float f=1.-q.y,u=q.x+.016*sin(17.*f+t);
-     float streak=.5+.5*sin(83.*u+3.*sin(17.*u));
-     float falling=.5+.5*cos(39.*sqrt(f+.04)-6.*t+22.*u+3.*streak);
-     float edge=smoothstep(.0,.11,min(u,1.-u));
-     float a=(1.-smoothstep(.22,1.,f))*(.66+.3*streak+.2*falling);
-     vec3 c=mix(vec3(.21,.93,1.),vec3(.69,.64,1.),f)+.4*pow(falling,5.)+.19*streak;
-     gl_FragColor=vec4(c,edge*a);
-   }`,
-  });
-  const sheet = new THREE.PlaneGeometry(1.38, 11, 4, 28);
-  const isles = [];
-  // Off the trail axes, keeping the gates and the moon clear.
-  for (const [i, [x, y, z, size]] of [
-    [-19, 11, -32, 1.41],
-    [23, 14, -34, 1.15],
-    [34, 10, -9, 1.26],
-    [28, 15, 30, 1.69],
-    [-18, 12, 35, 1.54],
-    [-38, 13, 17, 1.21],
-    [-40, 14, -22, 0.84],
-    [8, 14, -66, 1.34],
-    [65, 11, 15, 1.27],
-    [-9, 15, 67, 1.51],
-    [-69, 12, -14, 1.45],
+  const rotors = [];
+  // Windmills and hilltop towers stand clear of the walking routes.
+  for (const [i, [x, z, size]] of [
+    [-19, -32, 1.41],
+    [13, -37, 0.89],
+    [34, -9, 1.26],
+    [28, 30, 1.69],
+    [-18, 35, 1.54],
+    [-38, 17, 1.21],
+    [-40, -22, 0.84],
+    [8, -66, 1.34],
+    [65, 15, 1.27],
+    [-9, 67, 1.51],
+    [-69, -14, 1.45],
   ].entries()) {
     const g = new THREE.Group();
     scene.add(g);
-    g.position.set(x, y, z);
+    g.position.set(x, surfaceHeight(x, z) - 0.6, z);
     g.scale.setScalar(size);
     g.rotation.y = Math.atan2(-x, -z);
     const land = add(g, lands[i % 2]);
     skyBlockers.push(land);
     const rotor = i % 2 ? null : add(g, sails, paint, 0, 4.32, 1.72);
-    if (rotor) skyBlockers.push(rotor);
-    add(g, sheet, cascade, 0.68, -5.1, 3.49);
-    isles.push({ g, rotor, y });
+    if (rotor) {
+      skyBlockers.push(rotor);
+      rotors.push(rotor);
+    }
   }
   // Lantern koi. The spine bends progressively from gills to the long tail.
   const koi = model((part) => {
@@ -243,7 +220,7 @@ const wonder = (() => {
     }`,
   });
   const schools = [
-    { x: 0, z: 0, r: 6.1, y: 4.24 },
+    { x: -10, z: 5, r: 3.8, y: 3.24 },
     ...glades.map((g, i) => {
       // Keep the village school in the clearing in front of the roofs.
       const offset = i === 2 ? 3.4 : 0;
@@ -286,7 +263,7 @@ const wonder = (() => {
         const a = t * 0.31 + i * 1.42 - 0.91 - j * 0.235;
         const radius = r + 0.53 * sin(j * 5) + 0.47 * cos(2 * a);
         const h = y + 0.81 * sin(3 * a + i) + 0.34 * cos(t * 1.6 - j) + 0.48 * sin(j * 2);
-        const s = (j === 0 ? 0.79 : 0.42 + 0.12 * cos(j * 2)) * fade;
+        const s = (j === 0 ? 0.53 : 0.32 + 0.12 * cos(j * 2)) * fade;
         swimmer.position.set(x + sin(a) * radius, h, z - cos(a) * radius);
         const pitch = 0.29 * cos(3 * a + i) - 0.11 * sin(t * 1.6 - j);
         swimmer.rotation.set(0, -a, pitch, "YZX");
@@ -458,10 +435,8 @@ const wonder = (() => {
     if (n) petals.instanceMatrix.needsUpdate = true;
   }
   return (t, eye) => {
-    for (let i = 0; i < isles.length; i++) {
-      const { g, rotor, y } = isles[i];
-      g.position.y = y + 0.67 * sin(t * 0.52 + i * 2.4);
-      if (rotor) rotor.rotation.z = -t * 0.74 + i;
+    for (let i = 0; i < rotors.length; i++) {
+      rotors[i].rotation.z = -t * 0.74 + i;
     }
     swim(t, eye);
     walk(t, eye);

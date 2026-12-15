@@ -91,17 +91,17 @@ const stoneMat = toon(0xa9a39a);
   g.fillStyle = "#6a3755";
   g.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 16; i++) {
-    g.fillStyle = i % 2 ? "#98525e" : "#a75c65";
+    g.fillStyle = i % 2 ? "#ae8456" : "#bc9064";
     g.fillRect(i * 32 + 1, 0, 30, 512);
   }
   for (const y of [52, 92, 465]) {
-    g.fillStyle = "#49274d";
+    g.fillStyle = "#573d2a";
     g.fillRect(0, y, 512, 23);
     g.fillStyle = "#ce8462";
     g.fillRect(0, y, 512, 5);
   }
   for (const x of [0, 470]) {
-    g.fillStyle = "#513051";
+    g.fillStyle = "#563f2e";
     g.fillRect(x, 0, 42, 512);
     g.fillStyle = "#ffc46d";
     g.fillRect(x, 81, 42, 12);
@@ -131,7 +131,7 @@ const stoneMat = toon(0xa9a39a);
     }
   }
   const walls = basic(0xffffff, { map: new THREE.CanvasTexture(facade) });
-  const roof = toon(0x624672);
+  const roof = toon(0x864430);
   const m = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), [walls, walls, roof, roof, walls, walls]);
   const cornice = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.22, 3.24), roof);
   cornice.position.y = 1.38;

@@ -226,6 +226,7 @@ function resetYard() {
   for (const c of [...creations]) removeCreation(c, true);
   releaseTether();
   grap = null;
+  ridgeStart = $("ridge").checked = false;
   player.position.set(0, 0, 0);
   player.rotation.set(0, 0, 0);
   yaw = 0;

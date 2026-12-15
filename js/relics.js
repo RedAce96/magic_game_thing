@@ -212,8 +212,29 @@ const relicFragment = `
    float lit=dot(normalize(norm),normalize(vec3(-.4,.8,.48)))*.5+.5;
    float edge=pow(1.-abs(norm.z),2.);
    vec3 base=tint;
-   if(form==4 && variant==0)base=local.z>.15?vec3(1.,.73,.2):mix(tint,vec3(1.,.64,.84),smoothstep(.32,.8,length(local.xy)));
-   if(form==3 && variant==0)base=mix(tint,vec3(1.,.58,.79),smoothstep(.1,.75,abs(local.x)));
-   vec3 color=mix(base*.72,base,lit)+vec3(1.,.91,.68)*(.39*pow(lit,5.)+.36*edge);
-   gl_FragColor=vec4(color,visibility*.97*smoothstep(.48,.98,focus));
+   vec3 honey=vec3(.98,.68,.19);
+   vec3 cream=vec3(1.,.946,.72);
+   float a=atan(local.y,abs(local.x)+.0001);
+   float grain=.5+.5*sin(44.*local.y+6.*sin(local.x*8.)+2.*sin(31.*local.z));
+   if(form==0){
+     // An ember with three tongues of flame.
+     base=mix(vec3(.73,.24,.068),cream,smoothstep(-.81,.66,local.y+.14*grain));
+   }else if(form==1){
+     base=mix(vec3(.45,.23,.065),honey,.52+.36*sin(a*16.+local.z*7.));
+   }else if(form==2){
+     // Layers of greenstone with warm mineral veins.
+     base=mix(vec3(.12,.38,.32),vec3(.66,.84,.73),lit);
+     base=mix(base,cream,.66*smoothstep(.915,1.,grain));
+   }else if(form==3 && variant==0){
+     float veins=smoothstep(.89,1.,cos(15.*a+2.*sin(7.*length(local.xy))));
+     base=mix(vec3(.25,.54,.62),cream,smoothstep(.22,.88,abs(local.x)));
+     base=mix(base,honey,.63*veins);
+     if(abs(local.x)<.078)base=vec3(.43,.24,.12);
+   }else if(form==4 && variant==0){
+     base=local.z>.15?honey:mix(vec3(.52,.69,.18),cream,smoothstep(.25,.75,length(local.xy)));
+   }else if(form==5){
+     base=mix(vec3(.66,.19,.083),honey,smoothstep(0.,.97,length(local.xy)));
+   }
+   vec3 color=base*(.61+.42*lit+.09*grain)+cream*(.29*pow(lit,6.)+.32*edge);
+   gl_FragColor=vec4(color,visibility*.98*smoothstep(.48,.98,focus));
  }`;

@@ -11,6 +11,9 @@ const glades = ["Starfall Court", "Bellwood", "Buttoncap Village", "Lotus Spring
     dz = -Math.cos(angle);
   return { name, angle, dx, dz, x: dx * 46, z: dz * 46, tint: [0xb4acff, 0xffd579, 0xff91b4, 0x70ffdd][i] };
 });
+// Windseed Ridge. Positions in the art pass are relative to the trailhead.
+const ridgeX = 39,
+  ridgeZ = -29;
 function gardenHeight(x, z) {
   const r = Math.hypot(x, z) + 1.6 * Math.sin(x * 0.34) * Math.sin(z * 0.45);
   const hills = Math.sin(x * 0.37 + z * 0.19) * 0.45 + Math.cos(z * 0.46) * 0.48;
@@ -28,7 +31,12 @@ function gardenHeight(x, z) {
     height = Math.max(height, garden);
     if (along < 46) height += Math.max(0, trail - height) * smoothGarden(17, 21, along);
   }
-  return height;
+  const u = x - ridgeX,
+    v = z - ridgeZ;
+  const crest = Math.hypot(u * 0.88, v + 3);
+  const slope =
+    8 - 0.036 * v - 0.085 * u + 0.24 * Math.sin(0.38 * u - 0.23 * v) + 0.17 * Math.sin(0.71 * v + 0.26 * u);
+  return Math.max(height, THREE.MathUtils.lerp(slope, -5.8, smoothGarden(9, 25, crest)));
 }
 // Cache the one-metre terrain samples used for grass, Rapier and player movement.
 const heightGrid = new Float32Array(201 * 201);
@@ -45,22 +53,26 @@ const ground = (() => {
     p = g.attributes.position;
   const colors = [],
     c = new THREE.Color(),
-    blue = new THREE.Color(0x403779),
-    mist = new THREE.Color(0xe6aecb);
+    shade = new THREE.Color(0x84b0c9),
+    mist = new THREE.Color(0xbcd8ee);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
       z = p.getZ(i),
       y = terrainH(x, z);
     p.setY(i, y);
     const k = 0.45 + 0.22 * Math.sin(x * 0.46 + z * 0.5) + 0.22 * Math.sin(x * 0.24 - z * 0.78);
-    c.set(0x258e85)
-      .lerp(blue, k)
+    c.set(0xfff6b2)
+      .lerp(shade, k)
       .lerp(mist, smoothGarden(1.6, 4.6, -y));
     colors.push(c.r, c.g, c.b);
   }
   g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   g.computeVertexNormals();
-  const mat = toon(0xffffff, 0);
+  const brush = new THREE.TextureLoader().load("assets/meadow.jpg");
+  brush.wrapS = brush.wrapT = THREE.RepeatWrapping;
+  brush.repeat.set(44, 44);
+  brush.anisotropy = 4;
+  const mat = new THREE.MeshLambertMaterial({ map: brush });
   mat.vertexColors = true;
   const m = new THREE.Mesh(g, mat);
   m.receiveShadow = true;

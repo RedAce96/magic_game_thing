@@ -556,7 +556,7 @@ const SPELLS = {
           const p = c.body ? bpos(c).clone() : c.point.clone();
           if (c.body) shatter(c.body);
           comboSeal("detonate", new V3(p.x, groundAt(p.x, p.z, p.y), p.z), 4.4, 0.55);
-          glow(p, 0xff5d81, 3.4, 0.32);
+          glow(p, 0xed7838, 3.4, 0.32);
           burst(p, VC.Break, 70, 6, 0.9, 1);
           burst(p, VC.Force, 40, 4, 0.7);
           area(p, 3.5, (b, d) =>
@@ -773,12 +773,12 @@ function meteor(c) {
 }
 function well(c) {
   const center = groundPoint(c).add(new V3(0, 1.3, 0));
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), basic(0x2a1f55));
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), basic(0x193935));
   core.position.copy(center);
   scene.add(core);
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.6, 0.03, 6, 40),
-    basic(0x8a6bff, { transparent: true, blending: THREE.AdditiveBlending }),
+    basic(0xe9b958, { transparent: true, blending: THREE.AdditiveBlending }),
   );
   ring.position.copy(center);
   scene.add(ring);
@@ -804,15 +804,15 @@ function well(c) {
     }
     const a = rand(0, Math.PI * 2),
       p = center.clone().add(new V3(Math.cos(a) * 5, rand(-1, 1.5), Math.sin(a) * 5));
-    burst(p, 0x8a6bff, 1, 0.1, 0.8, 0, 0);
+    burst(p, 0xe9b958, 1, 0.1, 0.8, 0, 0);
     if (t < 4.5) return true;
     removeSpellVisual(core);
     removeSpellVisual(ring);
     spiral.dispose();
     VSND.Force(center, 0);
-    flash(center, 0x8a6bff, 3, 0.5);
+    flash(center, 0xe9b958, 3, 0.5);
     wave(center.clone().setY(center.y - 1.3), "#8a6bff", 4, 0.6);
-    burst(center, 0x8a6bff, 60, 5, 0.9);
+    burst(center, 0xe9b958, 60, 5, 0.9);
     area(center, 3.5, (b) => {
       b.wellT = 0;
       shove(b, outward(b, center).multiplyScalar(8).setY(4));

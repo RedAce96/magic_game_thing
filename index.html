@@ -18,6 +18,7 @@
           <button id="vr" disabled>Checking VR…</button>
           <button id="desktop" disabled>Enter garden</button>
         </div>
+        <label class="mode"><input type="checkbox" id="ridge" /> Start at Windseed Ridge</label>
         <label class="mode"><input type="checkbox" id="tworings" /> Two-ring test</label>
         <details id="controls">
           <summary>Controls &amp; settings</summary>
@@ -86,6 +87,7 @@
         "casting",
         "wonder",
         "tide",
+        "ridge",
         "main",
       ];
       const stamp = Math.floor(Date.now() / 60000);

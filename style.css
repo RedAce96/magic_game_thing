@@ -30,9 +30,8 @@ canvas {
 #launch {
   overflow: auto;
   display: flex;
-  background:
-    linear-gradient(90deg, #170f36cb, #25174a94 23%, transparent 52%, transparent),
-    linear-gradient(transparent 55%, #180e3644);
+  background: linear-gradient(90deg, #192e29cb, #28382a94 23%, transparent 52%, transparent),
+    linear-gradient(transparent 55%, #20332944);
 }
 .panel {
   margin: auto 0 auto 7vw;
@@ -47,7 +46,7 @@ h1 img {
   display: block;
   width: 100%;
   max-height: 38vh;
-  filter: drop-shadow(0 4px 0 #69395d) drop-shadow(0 5px 14px #231037a3);
+  filter: drop-shadow(0 4px 0 #694428) drop-shadow(0 5px 14px #232f22a3);
 }
 .actions {
   display: grid;
@@ -68,7 +67,7 @@ summary {
 }
 button {
   border: 1px solid #ffefb999;
-  background: #2c1c49df;
+  background: #203d36df;
   border-radius: 28px;
   padding: 11px 16px;
 }
@@ -100,12 +99,12 @@ summary {
 }
 .actions button:not([hidden]):first-child,
 #vr[hidden] + button {
-  color: #51244d;
-  background: linear-gradient(#fff2bc, #ffb581);
+  color: #422b1c;
+  background: linear-gradient(#fff2bc, #eebb69);
   border: 2px solid #ffecbf;
   box-shadow:
-    0 4px 0 #aa5260,
-    0 8px 28px #40124388,
+    0 4px 0 #975830,
+    0 8px 28px #32281488,
     inset 0 0 0 3px #dc8e6566;
 }
 button:hover,
@@ -124,10 +123,10 @@ label,
   gap: 10px;
 }
 .mode {
-  min-height: 62px;
+  min-height: 38px;
   margin-top: 8px;
   font-weight: 500;
-  text-shadow: 0 2px 6px #25103c;
+  text-shadow: 0 2px 6px #1b302c;
 }
 input {
   width: 20px;
@@ -147,7 +146,7 @@ details[open] summary::after {
   content: "  −";
 }
 details[open] {
-  background: #221739f5;
+  background: #20332cf5;
   border: 1px solid #e9b56a88;
   border-radius: 32px;
   padding: 16px;
@@ -235,7 +234,7 @@ kbd {
   height: 23px;
   border-radius: 14px;
   border: 1px solid #ffdfa0;
-  background: #251b42;
+  background: #243a32;
   position: relative;
 }
 .mode input::before {
@@ -250,12 +249,12 @@ kbd {
   transition: transform 0.2s;
 }
 .mode input:checked {
-  background: #b9476a;
+  background: #99702d;
 }
 .mode input:checked::before {
   transform: translateX(18px);
 }
 #toast {
-  background: #2a163cf0;
+  background: #1e342ef0;
   border-radius: 30px;
 }

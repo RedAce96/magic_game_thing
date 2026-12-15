@@ -2,15 +2,25 @@
 // ---------- UI
 // The title looks out over the meadow. The player and XR rig never move.
 const vista = new THREE.PerspectiveCamera(54, innerWidth / innerHeight, 0.05, 700);
-vista.position.set(0, 1.28, -9.8);
+vista.position.set(ridgeX, surfaceHeight(ridgeX, ridgeZ) + 1.45, ridgeZ);
 function frameVista() {
   const narrow = Math.max(0, 1 - vista.aspect);
-  vista.rotation.set(0.165 + narrow * 0.15, -narrow * 0.52, 0, "YXZ");
+  vista.rotation.set(0.132 + narrow * 0.15, -narrow * 0.23, 0, "YXZ");
   vista.updateProjectionMatrix();
 }
 frameVista();
 const launch = $("launch");
+let ridgeStart = false;
 function showMenu(open) {
+  if (!open && ridgeStart !== $("ridge").checked) {
+    ridgeStart = $("ridge").checked;
+    releaseTether();
+    grap = null;
+    pvy = yaw = pitch = 0;
+    player.rotation.set(0, 0, 0);
+    if (ridgeStart) player.position.set(ridgeX, surfaceHeight(ridgeX, ridgeZ), ridgeZ);
+    else player.position.set(0, 0, 0);
+  }
   launch.hidden = !open;
   $("menu").hidden = open;
   $("controls").open = false;

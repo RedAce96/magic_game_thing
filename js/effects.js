@@ -2,7 +2,7 @@
 // ---------- particles
 const PN = 1200,
   pPos = new Float32Array(PN * 3),
-  pCol = new Float32Array(PN * 3),
+  pFade = new Float32Array(PN),
   pBase = new Float32Array(PN * 3),
   pVel = new Float32Array(PN * 3),
   pLife = new Float32Array(PN),
@@ -11,16 +11,50 @@ const PN = 1200,
 for (let i = 0; i < PN; i++) pPos[i * 3 + 1] = -999;
 const pGeo = new THREE.BufferGeometry();
 pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
-pGeo.setAttribute("color", new THREE.BufferAttribute(pCol, 3));
+pGeo.setAttribute("pigment", new THREE.BufferAttribute(pBase, 3));
+pGeo.setAttribute("fade", new THREE.BufferAttribute(pFade, 1));
+pGeo.setAttribute(
+  "seed",
+  new THREE.BufferAttribute(
+    Float32Array.from({ length: PN }, (_, i) => (i * 0.618034) % 1),
+    1,
+  ),
+);
+// Small seed husks tumble as they slow down. Their darker edge remains
+// visible against the sky even when no light can be added to the background.
 const points = new THREE.Points(
   pGeo,
-  new THREE.PointsMaterial({
-    size: 0.13,
-    map: dotTex,
-    vertexColors: true,
+  new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    uniforms: { time: gardenTime },
+    vertexShader: `
+    attribute vec3 pigment; attribute float fade,seed;
+    uniform float time;
+    varying vec3 colour;
+    varying vec2 axis;
+    varying float strength;
+    void main(){
+      vec4 mv=modelViewMatrix*vec4(position,1.);
+      gl_Position=projectionMatrix*mv;
+      float a=seed*31.+time*(1.5+seed*3.);
+      axis=vec2(cos(a),sin(a));
+      strength=fade;
+      colour=mix(pigment,vec3(1.,.83,.39),seed*.54);
+      gl_PointSize=clamp((18.+40.*seed)*projectionMatrix[1][1]/max(.1,-mv.z),2.,17.);
+    }`,
+    fragmentShader: `
+    varying vec3 colour;
+    varying vec2 axis;
+    varying float strength;
+    void main(){
+      vec2 p=gl_PointCoord*2.-1.;
+      vec2 leaf=mat2(axis.x,-axis.y,axis.y,axis.x)*p;
+      float core=1.-smoothstep(.26,.84,leaf.x*leaf.x+abs(leaf.y)*1.64);
+      float bloom=max(0.,1.-dot(p,p));
+      vec3 c=mix(colour*.71,vec3(1.,.974,.73),core*.86);
+      gl_FragColor=vec4(c,strength*(.87*core+.19*bloom*bloom));
+    }`,
   }),
 );
 points.frustumCulled = false;
@@ -47,13 +81,16 @@ function burst(pos, color, n = 24, speed = 3, life = 0.8, up = 0, grav = 1) {
     pBase[i * 3 + 2] = Math.min(1, tc.b * l);
     pLife[i] = pMax[i] = life * rand(0.6, 1);
     pGrav[i] = grav;
+    pFade[i] = 1;
   }
+  pGeo.attributes.pigment.needsUpdate = true;
 }
 function updateParticles(dt) {
   for (let i = 0; i < PN; i++) {
     if (pLife[i] <= 0) continue;
     pLife[i] -= dt;
     if (pLife[i] <= 0) {
+      pFade[i] = 0;
       pPos[i * 3 + 1] = -999;
       continue;
     }
@@ -64,10 +101,10 @@ function updateParticles(dt) {
       pPos[i * 3 + k] += pVel[i * 3 + k] * dt;
     }
     const f = Math.min(1, (pLife[i] / pMax[i]) * 2);
-    for (let k = 0; k < 3; k++) pCol[i * 3 + k] = pBase[i * 3 + k] * f;
+    pFade[i] = f;
   }
   pGeo.attributes.position.needsUpdate = true;
-  pGeo.attributes.color.needsUpdate = true;
+  pGeo.attributes.fade.needsUpdate = true;
 }
 
 // ---------- effects
@@ -122,11 +159,11 @@ function wave(pos, color, maxR, dur = 0.6) {
       vec2 p = 2.0 * effectUV - 1.0;
       float r = length(p);
       float angle = atan(p.y, p.x);
-      float edge = .88 + .016*sin(angle*13.0+phase*7.0);
+      float edge = .88 + .028*sin(angle*5.0+phase*7.0)+.019*sin(angle*9.-phase*4.);
       float front = exp(-pow(abs(r-edge)/.026, 2.0));
       float echo = exp(-pow(abs(r-edge+.13)/.042, 2.0)) * .34;
       float wake = exp(-pow(abs(r-edge+.05)/.095, 2.0)) * .24;
-      vec3 color = mix(tint, vec3(1.0), front*.65);
+      vec3 color = mix(tint, vec3(1.,.81,.36), .55+.36*front);
       gl_FragColor = vec4(color, (front+echo+wake)*pow(1.0-phase, 1.4)*.82);
     }`,
   );
@@ -172,7 +209,7 @@ function wellSpiral(center) {
   const coordinates = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    const color = i % 4 === 0 ? [0.55, 0.92, 1.0] : [0.61, 0.31, 1.0];
+    const color = i % 4 === 0 ? [0.69, 0.84, 0.61] : [1.0, 0.78, 0.39];
     colors.set(color, i * 3);
   }
   const geometry = new THREE.BufferGeometry();
@@ -234,7 +271,7 @@ const verbPatterns = {
   Force: "return ring(r, .44) * smoothstep(.05, .85, abs(p.x)) + ring(r, .71) * .6;",
   Bind: "return ring(r, .59) * (.35 + .65 * step(.15, cos(a*12.0))) + ring(r, .77)*.4;",
   Shape: "return ring(max(abs(p.x), abs(p.y)), .58) + ring(abs(p.x)+abs(p.y), .85)*.65;",
-  Reveal: "return ring(r, .75)*.55 + ring(r, .54)*.38 + ring(r, .12)*.8;",
+  Reveal: "return ring(r, .29+.37*abs(cos(a))+.08*sin(3.*a+phase*6.))*.47 + ring(r,.57+.12*cos(4.*a))*.28;",
   Create: "return ring(r, .67)*.42 + ring(r, .52)*pow(abs(cos(a*6.0)), 6.0);",
   Break: "return ring(r, .52 + .12*sin(a*7.0)) * step(.16, sin(a*9.0));",
 };
@@ -257,7 +294,7 @@ function playVerbVisual(verb, context) {
       float r = length(p);
       float a = atan(p.y, p.x);
       float ink = mark(p, r, a);
-      gl_FragColor = vec4(mix(tint, vec3(1.0), clamp(ink*.6, 0.0, 1.0)),
+      gl_FragColor = vec4(mix(tint, vec3(1.,.79,.33), clamp(.39+ink*.54, 0., 1.)),
         min(ink*1.3, 1.0) * (1.0-smoothstep(.18, 1.0, phase)));
     }`,
   );
@@ -293,10 +330,10 @@ function playVerbVisual(verb, context) {
 // Combo motifs are drawn at the actual gameplay effect, rather than at the aim reticle.
 const comboMotifs = {
   fault: [0xffb757, "abs(r - .72 - .11*sin(a*9.0) - .06*cos(a*17.0))", "1.0"],
-  detonate: [0xff435e, "abs(r - .66 - .15*cos(a*11.0))", ".35 + .65*step(.05, cos(a*11.0))"],
-  cage: [0x70beff, "abs(r - .67)", ".45 + .55*step(.2, cos(a*8.0))"],
-  construct: [0x8ffc9e, "min(abs(max(abs(p.x),abs(p.y))-.62), abs(abs(p.x)+abs(p.y)-.97))", "1.0"],
-  dispel: [0xd6edff, "min(abs(r-.78), abs(r-.59))", ".45 + .55*step(.0, sin(a*24.0+phase*9.0))"],
+  detonate: [0xe9783b, "abs(r - .66 - .15*cos(a*11.0))", ".35 + .65*step(.05, cos(a*11.0))"],
+  cage: [0x83b7a6, "abs(r - .67)", ".45 + .55*step(.2, cos(a*8.0))"],
+  construct: [0xc6d46c, "min(abs(max(abs(p.x),abs(p.y))-.62), abs(abs(p.x)+abs(p.y)-.97))", "1.0"],
+  dispel: [0xffdfa3, "min(abs(r-.78), abs(r-.59))", ".45 + .55*step(.0, sin(a*24.0+phase*9.0))"],
 };
 function comboSeal(kind, center, radius, duration) {
   const [color, contour, stencil] = comboMotifs[kind];
@@ -344,7 +381,7 @@ function tetherFilament(end, source, isActive) {
   const line = new THREE.Line(
     geometry,
     new THREE.LineBasicMaterial({
-      color: 0x88ecff,
+      color: 0xeacc81,
       transparent: true,
       opacity: 0.9,
       depthWrite: false,
