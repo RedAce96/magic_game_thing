@@ -218,6 +218,8 @@ function toggleRings() {
   showMsg(alwaysRings ? "Rings always visible" : "Rings appear when you pause", "#ffffff");
 }
 function resetYard() {
+  if (cast.active) cancelCast();
+  weave.clear();
   tide.stop();
   for (const b of bodies) {
     if (b.home) resetBody(b);

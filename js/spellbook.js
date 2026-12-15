@@ -138,6 +138,7 @@ placeBook();
 function drawBook() {
   const g = book.g,
     W = 1024;
+  if (weaving) return weave.drawBook(g);
   g.clearRect(0, 0, W, 1384);
   const cover = g.createLinearGradient(0, 0, W, 1384);
   cover.addColorStop(0, "#572e61");

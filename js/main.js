@@ -11,6 +11,21 @@ function frameVista() {
 frameVista();
 const launch = $("launch");
 let ridgeStart = false;
+function setWeaving(enabled) {
+  if (cast.active) cancelCast();
+  weaving = enabled;
+  $("weave").checked = enabled;
+  $("weaveHint").hidden = $("weaveHelp").hidden = !enabled;
+  $("classicNote").hidden = $("classicChain").hidden = $("forget").hidden = enabled;
+  if (!enabled) weave.clear();
+  drawBook();
+}
+$("weave").addEventListener("change", (e) => {
+  setWeaving(e.target.checked);
+  try {
+    localStorage.setItem("runerings.weaving", weaving ? "1" : "0");
+  } catch {}
+});
 function showMenu(open) {
   if (!open && ridgeStart !== $("ridge").checked) {
     ridgeStart = $("ridge").checked;
@@ -99,7 +114,10 @@ addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
-drawBook();
+try {
+  weaving = localStorage.getItem("runerings.weaving") === "1";
+} catch {}
+setWeaving(weaving);
 
 // ---------- loop
 const clock = new THREE.Clock();
@@ -138,6 +156,7 @@ renderer.setAnimationLoop(() => {
   updatePlayer(dt);
   $("cross").style.display = renderer.xr.isPresenting || !launch.hidden ? "none" : "block";
   if (cast.active) updateCast(dt);
+  if (weaving) weave.update(dt);
   updateBodies(dt);
   updateProps(dt);
   updatePuzzles(dt);

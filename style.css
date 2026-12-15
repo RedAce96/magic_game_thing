@@ -258,3 +258,20 @@ kbd {
   background: #1e342ef0;
   border-radius: 30px;
 }
+#weaveHint {
+  margin: 4px auto 10px;
+  max-width: 32ch;
+  padding: 9px 14px;
+  color: #fff5dc;
+  background: #142d25da;
+  border-radius: 12px;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+.panel:has(details[open]) #weaveHint {
+  display: none;
+}
+.panel:has(#weave:checked) h1 img {
+  max-height: min(28vh, 210px);
+}

@@ -60,9 +60,11 @@ function handPos(out) {
 }
 // A combo takes the colour of its first verb in spell-table order, so it looks the same whatever order you pick in.
 function curColor() {
+  if (weaving && cast.verbs.length) return VC[cast.verbs[cast.verbs.length - 1]];
   return cast.verbs.length ? VC[comboKey(cast.verbs).split("+")[0]] : "#ffffff";
 }
 function knownMods() {
+  if (weaving) return weave.forms[cast.verbs[cast.verbs.length - 1]];
   const k = comboKey(cast.verbs),
     sp = SPELLS[k];
   return sp && discovered.has(k) ? sp : null;
@@ -102,12 +104,13 @@ function removeRing() {
 function buildRing() {
   removeRing();
   const slots = new Array(6).fill(null);
-  if (cast.level === "verb") VERBS.forEach((v, i) => (slots[i] = { label: v, off: cast.verbs.includes(v) }));
+  if (cast.level === "verb")
+    VERBS.forEach((v, i) => (slots[i] = { label: v, off: !weaving && cast.verbs.includes(v) }));
   else if (cast.level === "mod") {
     const sp = knownMods();
     if (sp) sp.mods.forEach((m, i) => (slots[MOD_SLOTS[i]] = { label: m.name }));
     else MOD_SLOTS.forEach((s) => (slots[s] = { label: "" }));
-    if (cast.verbs.length < 3) slots[3] = { label: "Chain" };
+    if (!weaving && cast.verbs.length < 3) slots[3] = { label: "Chain" };
   }
   const grp = new THREE.Group();
   grp.userData.born = clockT;
@@ -130,6 +133,7 @@ function buildRing() {
     const dir = two
       ? leanDir(i < 6 ? i * 60 : RING2_SLOTS[i - 6][0], i >= 6)
       : new V3(Math.sin(a), Math.cos(a), 0);
+    data.showName = weaving && i < 6;
     const orb = spellOrb(data, dir, TWO_RINGS ? RING2_DISC : 1);
     grp.userData.meshes.push(orb);
     grp.add(orb);
@@ -146,6 +150,7 @@ function startCast(h) {
     active: true,
     hand: h,
     verbs: [],
+    steps: [],
     level: "verb",
     modIdx: null,
     lock: 0,
@@ -158,6 +163,11 @@ function startCast(h) {
   pulse(h, 0.2, 15);
 }
 function pathText() {
+  if (weaving) {
+    const words = cast.steps.slice();
+    if (cast.level === "mod") words.push(cast.verbs[cast.verbs.length - 1] + " …");
+    return words.join(" › ");
+  }
   let s = cast.verbs.join(" › ");
   if (cast.level === "verb" && cast.verbs.length) s += " › …";
   if (cast.level === "done") {
@@ -180,11 +190,11 @@ function pick(slot, hp) {
   }
   if (cast.level === "verb") {
     const v = VERBS[slot];
-    if (cast.verbs.includes(v)) return;
+    if (!weaving && cast.verbs.includes(v)) return;
     cast.verbs.push(v);
     cast.level = "mod";
   } else if (cast.level === "mod") {
-    if (slot === 3 && cast.verbs.length < 3) {
+    if (!weaving && slot === 3 && cast.verbs.length < 3) {
       cast.level = "verb";
     } else {
       const mi = MOD_SLOTS.indexOf(slot);
@@ -192,15 +202,24 @@ function pick(slot, hp) {
       const sp = knownMods();
       if (sp && mi >= sp.mods.length) return;
       cast.modIdx = mi;
-      cast.level = "done";
+      if (weaving) {
+        cast.steps.push(sp.mods[mi].name);
+        cast.level = cast.steps.length === weave.maxSteps ? "done" : "verb";
+      } else cast.level = "done";
     }
   } else return;
   sndPick(slot, cast.verbs.length - 1);
   pulse(cast.hand, 0.45, 25);
   cast.anchor.copy(hp);
-  cast.lock = 0.1;
+  cast.lock = weaving ? 0.17 : 0.1;
   buildRing();
-  showMsg(pathText(), curColor());
+  const hint =
+    weaving && cast.level !== "mod"
+      ? cast.level === "done"
+        ? "Release to cast"
+        : "Release or choose another verb"
+      : "";
+  showMsg(pathText(), curColor(), hint);
   labelT = 99;
 }
 function updateCast(dt) {
@@ -237,7 +256,7 @@ function updateCast(dt) {
     burst(hp, curColor(), 2, 0.08, 0.7, 0, 0.15);
     cast.lastEmit.copy(hp);
   }
-  label.mesh.position.copy(hp).add(new V3(0, 0.13, 0));
+  label.mesh.position.copy(hp).add(new V3(0, weaving ? 0.22 : 0.13, 0));
   if (cast.verbs.length) {
     const src = aimSource();
     const c = makeCtx(src);
@@ -276,6 +295,10 @@ function makeCtx(src) {
     let o = h.object,
       skip = false;
     while (o) {
+      if (o.userData.weave) {
+        c.weave = o.userData.weave;
+        break;
+      }
       if (o.userData.body) {
         if (o.userData.body === tethered) skip = true;
         else c.body = o.userData.body;
@@ -306,7 +329,15 @@ function makeCtx(src) {
   }
   return c;
 }
+function cancelCast() {
+  cast.active = false;
+  removeRing();
+  laser.visible = reticle.visible = label.mesh.visible = false;
+  toast.style.opacity = 0;
+  toastT = 0;
+}
 function endCast() {
+  if (!cast.active) return;
   cast.active = false;
   removeRing();
   laser.visible = false;
@@ -318,6 +349,13 @@ function endCast() {
   }
   const c = makeCtx(aimSource());
   const hp = handPos(new V3());
+  if (weaving) {
+    if (cast.steps.length !== cast.verbs.length) {
+      showMsg("Choose a form for each verb", curColor(), "Incomplete weave cancelled");
+      return;
+    }
+    return weave.release(c, hp, cast.steps, cast.verbs, cast.hand);
+  }
   const k = comboKey(cast.verbs),
     sp = SPELLS[k];
   if (!sp) {

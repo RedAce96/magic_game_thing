@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Rune Rings</title>
     <meta name="claude:viewport-fit-sides" content="cover" />
-    <link rel="stylesheet" href="style.css?v=orchard" />
+    <link rel="stylesheet" href="style.css?v=weaving" />
   </head>
   <body>
     <div id="stage"></div>
@@ -19,14 +19,28 @@
           <button id="desktop" disabled>Enter garden</button>
         </div>
         <label class="mode"><input type="checkbox" id="ridge" /> Start at Windseed Ridge</label>
+        <label class="mode"
+          ><input type="checkbox" id="weave" aria-describedby="weaveHint" /> Spell weaving · prototype</label
+        >
+        <p id="weaveHint" hidden>
+          Choose a verb and form. Keep holding to add another pair, or release to cast. Aim at a spell to edit
+          it.
+        </p>
         <label class="mode"><input type="checkbox" id="tworings" /> Two-ring test</label>
         <details id="controls">
           <summary>Controls &amp; settings</summary>
           <p id="vrnote" hidden>Open in the Quest browser to play in VR.</p>
+          <div id="weaveHelp" hidden>
+            <h3>Spell weaving</h3>
+            <p>
+              Try Create → Light, then Bind → Self. Aim at the light and cast Shape → Circle, then Create →
+              Duplicate. Open your spellbook for all forms.
+            </p>
+          </div>
           <h3>Casting in VR</h3>
           <ul>
             <li>Hold the trigger and drag your hand into a rune to pick a verb.</li>
-            <li>
+            <li id="classicChain">
               Drag again to pick a form, or drag down into <b>Chain</b> to add another verb. You can chain up
               to three.
             </li>
@@ -50,7 +64,9 @@
             <label><input type="checkbox" id="sound" checked /> Sound</label>
             <button id="reset">Reset garden</button><button id="forget">Forget discovered spells</button>
           </div>
-          <p class="note">Combos are hidden. Try Reveal on the blank stone slabs around the garden.</p>
+          <p class="note" id="classicNote">
+            Combos are hidden. Try Reveal on the blank stone slabs around the garden.
+          </p>
         </details>
       </div>
     </main>
@@ -84,6 +100,7 @@
         "input",
         "relics",
         "orbs",
+        "weaving",
         "casting",
         "wonder",
         "tide",
