@@ -159,12 +159,12 @@ const streamFragment = `
    gl_FragColor=vec4(c,visibility*fade*light);
  }`;
 const families = [
-  ["Force", "Push", "Pull", "Lift", "Slam", "Yank", "Fall"],
-  ["Bind", "Chain", "Hold", "Float", "Grapple", "Well", "Ring"],
-  ["Shape", "Pillar", "Wall", "Spikes", "Steps", "Tower", "Cage"],
-  ["Reveal", "Glyphs", "Pulse", "Seek", "Dispel"],
-  ["Create", "Crate", "Platform", "Orb"],
-  ["Break", "Shatter", "Unmake", "Rain", "Volley", "Fault", "Burst"],
+  ["Force", "Send", "Push", "Pull", "Lift", "Slam", "Yank", "Fall"],
+  ["Bind", "Self", "Target", "Free", "Chain", "Hold", "Float", "Grapple", "Well", "Ring"],
+  ["Shape", "Circle", "Sphere", "Point", "Pillar", "Wall", "Spikes", "Steps", "Tower", "Cage"],
+  ["Reveal", "Inspect", "Glyphs", "Pulse", "Seek", "Dispel"],
+  ["Create", "Light", "Duplicate", "Crate", "Platform", "Orb"],
+  ["Break", "Undo", "Shatter", "Unmake", "Rain", "Volley", "Fault", "Burst"],
 ];
 const spectra = [...VERBS.map((name) => VC[name]), 0xe4b468];
 function spellOrb(data, dir, disc) {
@@ -185,6 +185,10 @@ function spellOrb(data, dir, disc) {
     Pulse: 5,
     Ring: 5,
     Orb: 6,
+    Sphere: 6,
+    Circle: 5,
+    Duplicate: 8,
+    Light: 6,
     Unmake: 7,
     Well: 7,
     Float: 8,
@@ -258,8 +262,8 @@ function spellOrb(data, dir, disc) {
     uniforms.focus.value = target;
     root.scale.setScalar(disc * (1 + target * 0.32));
     halo.material.opacity = opacity * (0.09 + 0.035 * Math.sin(t * 3 + form) + target * 0.1);
-    caption.visible = target > 0.04;
-    caption.material.opacity = opacity * target;
+    caption.visible = data.showName || target > 0.04;
+    caption.material.opacity = opacity * (data.showName ? 0.86 + 0.14 * target : target);
   };
   root.userData.tint = tint;
   return root;
