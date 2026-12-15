@@ -172,11 +172,18 @@ function spellOrb(data, dir, disc) {
   root.position.copy(dir).multiplyScalar(SLOT_R);
   root.userData.dir = dir.normalize();
   let form = families.findIndex((group) => group.includes(data.label));
+  if (data.family) form = VERBS.indexOf(twin.voice[data.family] || data.family);
   if (form < 0) form = 6;
-  const tint = new THREE.Color(spectra[form]);
+  const tint = new THREE.Color(data.tint || spectra[form]);
   // Direction of travel distinguishes rising, falling and lateral forms.
   const angle = { Push: -1.57, Pull: 1.57, Lift: 0, Slam: Math.PI, Yank: 1.57, Fall: Math.PI };
   const variants = {
+    Plane: 2,
+    Stone: 3,
+    Divide: 8,
+    Animate: 5,
+    Influence: 7,
+    Transform: 4,
     Wall: 1,
     Platform: 2,
     Crate: 3,

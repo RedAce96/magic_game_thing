@@ -162,7 +162,7 @@ const VSND = {
 };
 function sndCast(verbs, pos) {
   noise(0.22, "bandpass", 600, 3200, 0.06, null, 0, 1.2);
-  verbs.forEach((v, i) => VSND[v](pos, 0.03 + i * 0.08));
+  verbs.forEach((v, i) => VSND[twin.voice[v] || v](pos, 0.03 + i * 0.08));
 }
 const sndFizzle = () => {
   tone(320, 70, 0.45, "square", 0.045);

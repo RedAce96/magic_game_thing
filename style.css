@@ -258,7 +258,8 @@ kbd {
   background: #1e342ef0;
   border-radius: 30px;
 }
-#weaveHint {
+#weaveHint,
+#twinHint {
   margin: 4px auto 10px;
   max-width: 32ch;
   padding: 9px 14px;
@@ -269,7 +270,7 @@ kbd {
     14px/1.4 system-ui,
     sans-serif;
 }
-.panel:has(details[open]) #weaveHint {
+.panel:has(details[open]) :is(#weaveHint, #twinHint) {
   display: none;
 }
 .panel:has(#weave:checked) h1 img {

@@ -17,8 +17,8 @@ function solidExtents(s) {
   const size = solidBox.getSize(tv1).multiply(solidScale).multiplyScalar(0.5);
   return { x: Math.max(0.005, size.x), y: Math.max(0.005, size.y), z: Math.max(0.005, size.z) };
 }
-function addSolid(mesh, perm) {
-  const s = { mesh, perm };
+function addSolid(mesh, perm, sphere = false) {
+  const s = { mesh, perm, sphere };
   const he = solidExtents(s),
     centre = solidBox.getCenter(tv1).multiply(solidScale);
   s.rb = world.createRigidBody(
@@ -27,7 +27,10 @@ function addSolid(mesh, perm) {
       .setRotation(solidQuat),
   );
   s.col = world.createCollider(
-    RAPIER.ColliderDesc.cuboid(he.x, he.y, he.z)
+    (sphere
+      ? RAPIER.ColliderDesc.ball(Math.min(he.x, he.y, he.z))
+      : RAPIER.ColliderDesc.cuboid(he.x, he.y, he.z)
+    )
       .setTranslation(centre.x, centre.y, centre.z)
       .setFriction(0.8)
       .setCollisionGroups(GROUND_GROUPS),
@@ -43,7 +46,8 @@ function syncSolid(s) {
   const he = solidExtents(s);
   moveKinematic(s.rb, solidPos, solidQuat);
   if (Math.abs(he.x - s.he.x) + Math.abs(he.y - s.he.y) + Math.abs(he.z - s.he.z) > 1e-4) {
-    s.col.setHalfExtents(he);
+    if (s.sphere) s.col.setRadius(Math.min(he.x, he.y, he.z));
+    else s.col.setHalfExtents(he);
     s.col.setTranslationWrtParent(solidBox.getCenter(tv1).multiply(solidScale));
     s.he = he;
   }

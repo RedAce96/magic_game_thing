@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Rune Rings</title>
     <meta name="claude:viewport-fit-sides" content="cover" />
-    <link rel="stylesheet" href="style.css?v=weaving" />
+    <link rel="stylesheet" href="style.css?v=twin" />
   </head>
   <body>
     <div id="stage"></div>
@@ -27,6 +27,10 @@
           it.
         </p>
         <label class="mode"><input type="checkbox" id="tworings" /> Two-ring test</label>
+        <p id="twinHint" hidden>
+          Ten verbs · Start with Create → Stone, then Shape → Plane. Hold Duplicate to count copies. Aim at a
+          creation to edit it.
+        </p>
         <details id="controls">
           <summary>Controls &amp; settings</summary>
           <p id="vrnote" hidden>Open in the Quest browser to play in VR.</p>
@@ -35,6 +39,18 @@
             <p>
               Try Create → Light, then Bind → Self. Aim at the light and cast Shape → Circle, then Create →
               Duplicate. Open your spellbook for all forms.
+            </p>
+          </div>
+          <div id="twinHelp" hidden>
+            <h3>Two-ring weaving</h3>
+            <p>
+              Start with Create. Add pairs while holding the trigger, or aim at an existing creation to edit
+              it. Hold still after Divide → Duplicate to choose 2–8 copies.
+            </p>
+            <p>
+              After a form, squeeze the casting hand’s grip while holding the trigger. Spread your hands for
+              Plane, Grow or Orbit. Draw a Line for copies, twist for Spin, or flick for Push or Pull. Release
+              grip to keep weaving.
             </p>
           </div>
           <h3>Casting in VR</h3>
@@ -101,6 +117,7 @@
         "relics",
         "orbs",
         "weaving",
+        "twin",
         "casting",
         "wonder",
         "tide",

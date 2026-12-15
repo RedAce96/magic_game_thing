@@ -60,11 +60,11 @@ function handPos(out) {
 }
 // A combo takes the colour of its first verb in spell-table order, so it looks the same whatever order you pick in.
 function curColor() {
-  if (weaving && cast.verbs.length) return VC[cast.verbs[cast.verbs.length - 1]];
+  if (weaving && cast.verbs.length) return twin.colors[cast.verbs.at(-1)] || VC[cast.verbs.at(-1)];
   return cast.verbs.length ? VC[comboKey(cast.verbs).split("+")[0]] : "#ffffff";
 }
 function knownMods() {
-  if (weaving) return weave.forms[cast.verbs[cast.verbs.length - 1]];
+  if (weaving) return activeWeave().forms[cast.verbs[cast.verbs.length - 1]];
   const k = comboKey(cast.verbs),
     sp = SPELLS[k];
   return sp && discovered.has(k) ? sp : null;
@@ -95,6 +95,7 @@ const centerGeometry = new THREE.OctahedronGeometry(0.004);
 function removeRing() {
   if (!cast.ring) return;
   scene.remove(cast.ring);
+  cast.ring.userData.pips?.dispose();
   cast.ring.userData.links.geometry.dispose();
   cast.ring.traverse((o) => {
     if (o.material) o.material.dispose();
@@ -105,7 +106,9 @@ function buildRing() {
   removeRing();
   const slots = new Array(6).fill(null);
   if (cast.level === "verb")
-    VERBS.forEach((v, i) => (slots[i] = { label: v, off: !weaving && cast.verbs.includes(v) }));
+    (twinMode() ? twin.verbs : VERBS).forEach(
+      (v, i) => (slots[i] = { label: v, off: !weaving && cast.verbs.includes(v) }),
+    );
   else if (cast.level === "mod") {
     const sp = knownMods();
     if (sp) sp.mods.forEach((m, i) => (slots[MOD_SLOTS[i]] = { label: m.name }));
@@ -123,17 +126,24 @@ function buildRing() {
   grp.add(center);
   const two = TWO_RINGS && cast.level === "verb";
   if (TWO_RINGS) grp.scale.setScalar(RING2_SCALE);
-  if (two) for (const [, label] of RING2_SLOTS) slots.push({ label });
+  if (two && !twinMode()) for (const [, label] of RING2_SLOTS) slots.push({ label });
   slots.forEach((data, i) => {
     if (!data) {
       grp.userData.meshes.push(null);
       return;
     }
     const a = (i * Math.PI) / 3;
-    const dir = two
-      ? leanDir(i < 6 ? i * 60 : RING2_SLOTS[i - 6][0], i >= 6)
-      : new V3(Math.sin(a), Math.cos(a), 0);
-    data.showName = weaving && i < 6;
+    const dir =
+      two && twinMode()
+        ? twin.direction(i, cast.hand === "mouse")
+        : two
+          ? leanDir(i < 6 ? i * 60 : RING2_SLOTS[i - 6][0], i >= 6)
+          : new V3(Math.sin(a), Math.cos(a), 0);
+    data.showName = weaving && (twinMode() || i < 6);
+    if (twinMode()) {
+      data.family = two ? data.label : cast.verbs.at(-1);
+      data.tint = twin.colors[data.family] || VC[data.family];
+    }
     const orb = spellOrb(data, dir, TWO_RINGS ? RING2_DISC : 1);
     grp.userData.meshes.push(orb);
     grp.add(orb);
@@ -143,6 +153,7 @@ function buildRing() {
   grp.position.copy(cast.anchor);
   scene.add(grp);
   cast.ring = grp;
+  if (twin.counting()) twin.preview();
 }
 function startCast(h) {
   releaseTether();
@@ -151,6 +162,9 @@ function startCast(h) {
     hand: h,
     verbs: [],
     steps: [],
+    counts: {},
+    params: {},
+    grip: null,
     level: "verb",
     modIdx: null,
     lock: 0,
@@ -164,7 +178,7 @@ function startCast(h) {
 }
 function pathText() {
   if (weaving) {
-    const words = cast.steps.slice();
+    const words = cast.steps.map((s, i) => (cast.counts[i] ? s + " ×" + cast.counts[i] : s)).slice(-4);
     if (cast.level === "mod") words.push(cast.verbs[cast.verbs.length - 1] + " …");
     return words.join(" › ");
   }
@@ -177,7 +191,7 @@ function pathText() {
   return s;
 }
 function pick(slot, hp) {
-  if (cast.level === "verb" && slot >= 6) {
+  if (cast.level === "verb" && slot >= 6 && !twinMode()) {
     // a placeholder on the second ring: name it and stay on the verb rings so another can be tried
     sndPick(slot - 6, 2);
     pulse(cast.hand, 0.45, 25);
@@ -189,7 +203,7 @@ function pick(slot, hp) {
     return;
   }
   if (cast.level === "verb") {
-    const v = VERBS[slot];
+    const v = (twinMode() ? twin.verbs : VERBS)[slot];
     if (!weaving && cast.verbs.includes(v)) return;
     cast.verbs.push(v);
     cast.level = "mod";
@@ -204,11 +218,15 @@ function pick(slot, hp) {
       cast.modIdx = mi;
       if (weaving) {
         cast.steps.push(sp.mods[mi].name);
-        cast.level = cast.steps.length === weave.maxSteps ? "done" : "verb";
+        if (twinMode() && cast.steps.at(-1) === "Duplicate") {
+          cast.counts[cast.steps.length - 1] = 2;
+          cast.countStart = clockT;
+        }
+        cast.level = !twinMode() && cast.steps.length === weave.maxSteps ? "done" : "verb";
       } else cast.level = "done";
     }
   } else return;
-  sndPick(slot, cast.verbs.length - 1);
+  sndPick(slot, Math.min(3, cast.verbs.length - 1));
   pulse(cast.hand, 0.45, 25);
   cast.anchor.copy(hp);
   cast.lock = weaving ? 0.17 : 0.1;
@@ -219,7 +237,7 @@ function pick(slot, hp) {
         ? "Release to cast"
         : "Release or choose another verb"
       : "";
-  showMsg(pathText(), curColor(), hint);
+  showMsg(pathText(), curColor(), twin.counting() ? "Hold still to add copies" : hint);
   labelT = 99;
 }
 function updateCast(dt) {
@@ -228,6 +246,8 @@ function updateCast(dt) {
     cast.lock -= dt;
     cast.anchor.copy(hp);
   }
+  if (twinMode()) twin.adjust(hp, dt);
+  if (twin.counting()) twin.count();
   const r = cast.ring;
   r.position.copy(cast.anchor);
   r.quaternion.copy(camera.getWorldQuaternion(tq));
@@ -354,7 +374,7 @@ function endCast() {
       showMsg("Choose a form for each verb", curColor(), "Incomplete weave cancelled");
       return;
     }
-    return weave.release(c, hp, cast.steps, cast.verbs, cast.hand);
+    return activeWeave().release(c, hp, cast.steps, cast.verbs, cast.hand);
   }
   const k = comboKey(cast.verbs),
     sp = SPELLS[k];

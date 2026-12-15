@@ -220,6 +220,7 @@ function toggleRings() {
 function resetYard() {
   if (cast.active) cancelCast();
   weave.clear();
+  twin.clear();
   tide.stop();
   for (const b of bodies) {
     if (b.home) resetBody(b);

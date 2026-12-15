@@ -15,9 +15,12 @@ function setWeaving(enabled) {
   if (cast.active) cancelCast();
   weaving = enabled;
   $("weave").checked = enabled;
-  $("weaveHint").hidden = $("weaveHelp").hidden = !enabled;
   $("classicNote").hidden = $("classicChain").hidden = $("forget").hidden = enabled;
-  if (!enabled) weave.clear();
+  if (!enabled || TWO_RINGS) weave.clear();
+  if (!twinMode()) twin.clear();
+  $("weaveHint").hidden = $("weaveHelp").hidden = !enabled || TWO_RINGS;
+  $("twinHint").hidden = $("twinHelp").hidden = !twinMode();
+  $("weave").setAttribute("aria-describedby", twinMode() ? "twinHint" : "weaveHint");
   drawBook();
 }
 $("weave").addEventListener("change", (e) => {
@@ -91,6 +94,7 @@ $("always").addEventListener("change", (e) => {
 $("tworings").checked = TWO_RINGS;
 $("tworings").addEventListener("change", (e) => {
   TWO_RINGS = e.target.checked;
+  setWeaving(weaving);
   try {
     localStorage.setItem("runerings.tworings", TWO_RINGS ? "1" : "0");
   } catch (e) {}
@@ -156,7 +160,7 @@ renderer.setAnimationLoop(() => {
   updatePlayer(dt);
   $("cross").style.display = renderer.xr.isPresenting || !launch.hidden ? "none" : "block";
   if (cast.active) updateCast(dt);
-  if (weaving) weave.update(dt);
+  if (weaving) activeWeave().update(dt);
   updateBodies(dt);
   updateProps(dt);
   updatePuzzles(dt);

@@ -10,6 +10,16 @@ Play it at https://camodeny.github.io/magic_game_thing/ in the Quest browser and
 
 Tick **Two-ring test** on the launch panel (or add `?rings=2` to the address) to try the two-ring test: two upright verb rings cross like an X seen from above, sharing the top and bottom slots, and the second ring's four own slots are placeholders (VR only).
 
+## Two-ring spell weaving
+
+Turn on both **Spell weaving · prototype** and **Two-ring test** at launch for ten verbs. Reveal at the top and Break at the bottom belong to both rings. Create, Shape, Transform and Divide change matter. Force, Bind, Animate and Influence change its behavior. Force moves the creation, while Influence affects nearby props. Open the spellbook with B or Y for the full list.
+
+Hold the trigger through any number of verb and form pairs. Release to cast, or aim at a creation and cast another pair to edit it. Start with **Create → Stone**, add **Shape → Plane**, then **Bind → Self**. Look down, aim with your other hand and cast **Force → Lift** to ride the platform. **Break → Undo** reverses one edit. **Break → Dispel** removes a creation. Up to six creations can be active at once.
+
+Try **Create → Light**, **Divide → Duplicate**, **Animate → Orbit**, **Bind → Self**. Pause after Duplicate to count from two to eight with notes and haptics. Continue to the next verb to lock the count, or release to cast. Copies share one editable spell. Aim at any copy or the central diamond.
+
+In VR, squeeze the casting hand’s grip after selecting a form, with the trigger still held. Vary hand spacing for Plane, Grow, Shrink, Compress or Orbit. Twist for Spin, flick for Push or Pull, or draw a Line for copies. Release the grip to resume selecting verbs. **Reveal → Hidden** aimed into clear sky calls the Moon Tide.
+
 ## Blender assets
 
 The game loads the committed `assets/garden.glb` directly. It contains the owl guardian, chest, lotus crock, gate and cottage. The models share baked vertex colors with short-range ambient occlusion. To regenerate them with Blender 5.3, run this from the project root.
