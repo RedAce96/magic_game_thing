@@ -280,7 +280,50 @@ const twin = (() => {
     s.last = form;
   }
 
+  // Free stone spheres belong to the same physics world as garden props.
+  // Bind and Animate take over positioning. Platforms remain walkable solids.
+  const looseStone = (s) =>
+    s.material === "Stone" &&
+    hard(s) &&
+    s.shape === "Sphere" &&
+    !s.anchor &&
+    !s.motion &&
+    !s.frozen &&
+    !s.compact;
+  function dropStones(w, previous, prior) {
+    const s = w.state;
+    for (const [i, m] of w.surfaces.entries()) {
+      // addBody expects an unparented world-space mesh. Keep the weave tag
+      // for editing and leave the field and selection hub on the group.
+      scene.attach(m);
+      const h = w.dims.y / 2,
+        r = w.dims.x / 2;
+      const old = previous.length === s.copies ? previous[i] : null;
+      if (old) {
+        m.position.copy(old.mesh.position);
+        m.quaternion.copy(old.mesh.quaternion);
+        if (h > old.h) m.position.y += h - old.h;
+      }
+      const b = addBody(m, { kind: "orb", r, h, bounce: 0.18, contact: true });
+      if (h !== r) {
+        b.sy = h / r;
+        fitCollider(b);
+      }
+      w.materials.push(...b.mats);
+      w.stones.push(b);
+      if (old) {
+        b.vel.copy(old.vel);
+        b.av.copy(old.av);
+      }
+      // A force is an impulse, not a velocity to reapply on every edit.
+      if (s.velocity && s.velocity !== prior?.velocity) b.vel.copy(s.velocity);
+      if (s.lift > (prior?.lift || 0)) b.vel.y = Math.sqrt(2 * 9.8 * (s.lift - (prior?.lift || 0)));
+      if (s.spin !== prior?.spin) b.av.y = s.spin || 0;
+    }
+  }
   function teardown(w) {
+    for (const b of w.stones) killBody(b);
+    w.stones = [];
     for (const solid of w.solids) removeSolid(solid);
     w.solids = [];
     for (const m of w.hits) {
@@ -448,6 +491,16 @@ const twin = (() => {
       t = w.age,
       d = w.dims;
     camera.getWorldPosition(head);
+    if (w.stones.length) {
+      // Keep a moving field centered on the simulated copies.
+      w.origin.set(0, 0, 0);
+      for (const b of w.stones) w.origin.add(b.mesh.position);
+      w.origin.divideScalar(w.stones.length);
+      g.position.copy(w.origin);
+      g.updateMatrixWorld(true);
+      applyField(w, dt);
+      return;
+    }
     if (s.velocity) w.origin.addScaledVector(s.velocity, dt);
     if (s.anchor === "Self") {
       w.origin.copy(head);
@@ -501,9 +554,14 @@ const twin = (() => {
         (solid.lastPose ??= new THREE.Matrix4()).copy(m);
       }
     }
+    applyField(w, dt);
+  }
+  function applyField(w, dt) {
+    const s = w.state,
+      g = w.group;
     if (!s.field || !dt) return;
     for (const b of bodies) {
-      if (b.dead || b.fixed || b === tethered || b === s.body) continue;
+      if (b.dead || b.fixed || b === tethered || b === s.body || b.mesh.userData.weave === w) continue;
       delta.subVectors(g.position, b.mesh.position);
       const dist = delta.length();
       if (dist > 2.5) continue;
@@ -516,7 +574,12 @@ const twin = (() => {
   function update(dt) {
     for (let i = live.length - 1; i >= 0; i--) {
       const w = live[i];
-      if (w.state.body?.dead || w.group.position.distanceToSquared(player.position) > 6400) remove(w);
+      if (
+        w.state.body?.dead ||
+        w.stones.some((b) => b.dead || b.mesh.position.distanceToSquared(player.position) > 6400) ||
+        w.group.position.distanceToSquared(player.position) > 6400
+      )
+        remove(w);
       else animate(w, dt);
     }
   }
@@ -555,7 +618,8 @@ const twin = (() => {
     if (steps.length === 1 && (first === "Dispel" || first === "Shatter")) {
       if (!w) return fail("Aim at a creation");
       if (first === "Shatter")
-        for (const p of w.parts) burst(p.getWorldPosition(new V3()), colour(w.state), 38, 3, 0.8, 1, 4);
+        for (const p of w.stones.length ? w.surfaces : w.parts)
+          burst(p.getWorldPosition(new V3()), colour(w.state), 38, 3, 0.8, 1, 4);
       remove(w);
       sndCast(verbs, c.point);
       showMsg(first, VC.Break);
@@ -588,7 +652,7 @@ const twin = (() => {
       const pos = c.point.clone();
       if (c.body) pos.copy(c.body.mesh.position).addScaledVector(UP, c.body.r + 0.5);
       else if (pos.distanceTo(c.origin) > 8) pos.copy(c.origin).addScaledVector(c.dir, 3);
-      else pos.addScaledVector(c.normal, 0.38);
+      else pos.addScaledVector(c.normal, looseStone(state) ? 0.72 + 0.27 * state.size : 0.38);
       const forward = camForwardFlat();
       const group = new THREE.Group();
       group.position.copy(pos);
@@ -601,6 +665,7 @@ const twin = (() => {
         height: 0,
         floor: player.position.y,
         yaw: Math.atan2(-forward.x, -forward.z),
+        stones: [],
         solids: [],
         hits: [],
         materials: [],
@@ -608,6 +673,23 @@ const twin = (() => {
       live.push(w);
     }
     if (w.state?.anchor && !state.anchor) w.origin.copy(w.group.position).addScaledVector(UP, -w.height);
+    const prior = w.state,
+      previous = w.stones;
+    if (previous.length) {
+      w.origin.set(0, 0, 0);
+      for (const b of previous) w.origin.add(b.mesh.position);
+      w.origin.divideScalar(previous.length);
+      if (!looseStone(state))
+        state = {
+          ...state,
+          velocity: state.velocity === prior.velocity ? null : state.velocity,
+          lift: Math.max(0, state.lift - prior.lift),
+        };
+    }
+    if (looseStone(state)) {
+      if (prior && !previous.length) w.origin.copy(w.group.position);
+      w.height = 0;
+    }
     w.state = state;
     w.history = history.slice(-32);
     build(w);
@@ -624,7 +706,8 @@ const twin = (() => {
     animate(w, 0);
     // Create colliders only once the finished arrangement is in place.
     // Otherwise Rapier sweeps each copy out from the caster on its first step.
-    for (const m of w.surfaces) w.solids.push(addSolid(m, false, m.geometry === ball));
+    if (looseStone(state)) dropStones(w, previous, prior);
+    else for (const m of w.surfaces) w.solids.push(addSolid(m, false, m.geometry === ball));
     sndCast(verbs.slice(-5), w.group.position);
     pulse(hand, 0.65, 45);
     burst(w.group.position, colour(state), 25, 1.3, 0.6, 0.5, 0.2);

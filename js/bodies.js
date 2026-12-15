@@ -147,8 +147,8 @@ function addBody(mesh, o) {
   shade(mesh);
   scene.add(mesh);
   bodies.push(b);
-  rayTargets.push(mesh);
-  if (b.home) {
+  if (!rayTargets.includes(mesh)) rayTargets.push(mesh);
+  if (b.home || o.contact) {
     b.contact = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       basic(0x293d25, { map: dotTex, transparent: true, opacity: 0.32, depthWrite: false }),
@@ -174,6 +174,12 @@ function killBody(b) {
       if (b.dead) resetBody(b);
     });
   } else {
+    if (b.contact) {
+      scene.remove(b.contact);
+      b.contact.material.dispose();
+      b.contact.geometry.dispose();
+      b.contact = null;
+    }
     colliderBody.delete(b.col.handle);
     world.removeRigidBody(b.rb);
   }
