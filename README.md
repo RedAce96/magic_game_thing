@@ -18,7 +18,9 @@ Hold the trigger through any number of verb and form pairs. Release to cast, or 
 
 Try **Create → Light**, **Divide → Duplicate**, **Animate → Orbit**, **Bind → Self**. Pause after Duplicate to count from two to eight with notes and haptics. Continue to the next verb to lock the count, or release to cast. Copies share one editable spell. Aim at any copy or the central diamond.
 
-In VR, squeeze the casting hand’s grip after selecting a form, with the trigger still held. Vary hand spacing for Plane, Grow, Shrink, Compress or Orbit. Twist for Spin, flick for Push or Pull, or draw a Line for copies. Release the grip to resume selecting verbs. **Reveal → Hidden** aimed into clear sky calls the Moon Tide.
+**Seal the cast with the grip.** After choosing a form, keep holding the trigger and squeeze the casting hand's grip (hold G on desktop). The rings fold into a magic circle held in front of that hand, and the casting hand now aims. The circle is drawn from the spell: the band takes the material's colour, each pair adds a rune in its verb's colour, the centre figure follows the shape with one node per copy, and the band turns with the spell's motion. A small live model of the result turns at the centre. If the weave would fizzle, the circle greys out and shakes. Release the trigger to cast, or open the grip to bring the rings back and add more pairs.
+
+While sealed, move the casting hand to tune the last form. Vary hand spacing for Plane, Grow, Shrink, Compress or Orbit. Twist for Spin, flick for Push or Pull (the creation travels the way you flick), or draw a Line for copies. **Reveal → Hidden** aimed into clear sky calls the Moon Tide.
 
 ## Blender assets
 

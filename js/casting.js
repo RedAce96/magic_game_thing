@@ -165,6 +165,8 @@ function startCast(h) {
     counts: {},
     params: {},
     grip: null,
+    sealed: false,
+    gripWas: false,
     level: "verb",
     modIdx: null,
     lock: 0,
@@ -240,13 +242,78 @@ function pick(slot, hp) {
   showMsg(pathText(), curColor(), twin.counting() ? "Hold still to add copies" : hint);
   labelT = 99;
 }
+// ---------- the sealed cast (two-ring weave)
+function canSeal() {
+  return cast.level === "verb" && cast.steps.length > 0 && cast.steps.length === cast.verbs.length;
+}
+function seal() {
+  cast.sealed = true;
+  cast.grip = null;
+  cast.tuneFirst = cast.tuning = null;
+  removeRing();
+  sndPick(3, 2);
+  pulse(cast.hand, 0.55, 40);
+}
+function unseal(hp) {
+  cast.sealed = false;
+  cast.grip = null;
+  sealCircle.hide();
+  cast.anchor.copy(hp);
+  cast.lock = 0.17;
+  buildRing();
+  pulse(cast.hand, 0.3, 25);
+  showMsg(pathText(), curColor(), "Choose another verb, or release to cast");
+  labelT = 99;
+}
+function updateSealed(hp, dt) {
+  const src = aimSource(),
+    c = makeCtx(src);
+  // Report a tuned value only once the hand has actually changed it.
+  let tuning = twin.adjust(hp, dt);
+  if (tuning && cast.tuneFirst == null) cast.tuneFirst = tuning;
+  if (tuning === cast.tuneFirst) tuning = null;
+  const draft = twin.utility(cast.steps, cast.verbs) ? {} : twin.compose(c, cast.steps, cast.verbs);
+  if (draft.error === "undo-remove") draft.error = null;
+  const changed = sealCircle.show(draft, cast.steps, cast.verbs);
+  const dir = cast.hand === "mouse" ? src.dir : ctrlRay(cast.hand).dir;
+  sealCircle.update(hp, dir);
+  if (changed || (tuning && tuning !== cast.tuning)) {
+    cast.tuning = tuning;
+    const s = draft.state;
+    showMsg(
+      tuning || (draft.error ? "Fizzles: " + draft.error : s ? twin.summary(s) : pathText()),
+      draft.error ? "#d9a0a0" : s ? twin.colour(s) : curColor(),
+      draft.error ? "Open the grip to fix it" : "Release the trigger to cast · open the grip to keep weaving",
+    );
+    labelT = 99;
+  }
+  label.mesh.position.copy(hp).add(new V3(0, 0.26, 0));
+  const g = laser.geometry.attributes.position;
+  g.setXYZ(0, src.pos.x, src.pos.y, src.pos.z);
+  g.setXYZ(1, c.point.x, c.point.y, c.point.z);
+  g.needsUpdate = true;
+  laser.material.color.set(curColor());
+  laser.visible = true;
+  reticle.position.copy(c.point).addScaledVector(c.normal, 0.02);
+  reticle.lookAt(c.point.clone().add(c.normal));
+  reticle.material.color.set(curColor());
+  reticle.visible = true;
+}
 function updateCast(dt) {
   const hp = handPos(new V3());
   if (cast.lock > 0) {
     cast.lock -= dt;
     cast.anchor.copy(hp);
   }
-  if (twinMode()) twin.adjust(hp, dt);
+  if (twinMode()) {
+    // The grip seals the weave into a circle (on desktop, hold G).
+    const grip =
+      cast.hand === "mouse" ? keys.has("g") : !!cast.hand.userData.src?.gamepad?.buttons[1]?.pressed;
+    if (grip && !cast.gripWas && canSeal()) seal();
+    else if (!grip && cast.sealed) unseal(hp);
+    cast.gripWas = grip;
+  }
+  if (cast.sealed) return updateSealed(hp, dt);
   if (twin.counting()) twin.count();
   const r = cast.ring;
   r.position.copy(cast.anchor);
@@ -292,8 +359,10 @@ function updateCast(dt) {
     reticle.visible = true;
   }
 }
+// A sealed cast aims with the casting hand; otherwise the other hand aims.
 function aimSource() {
   if (cast.hand === "mouse" || !renderer.xr.isPresenting) return camRay();
+  if (cast.sealed) return ctrlRay(cast.hand);
   const o = controllers.find((c) => c !== cast.hand && c.userData.connected);
   return ctrlRay(o || cast.hand);
 }
@@ -351,6 +420,8 @@ function makeCtx(src) {
 }
 function cancelCast() {
   cast.active = false;
+  cast.sealed = false;
+  sealCircle.hide();
   removeRing();
   laser.visible = reticle.visible = label.mesh.visible = false;
   toast.style.opacity = 0;
@@ -369,6 +440,8 @@ function endCast() {
   }
   const c = makeCtx(aimSource());
   const hp = handPos(new V3());
+  cast.sealed = false;
+  sealCircle.hide();
   if (weaving) {
     if (cast.steps.length !== cast.verbs.length) {
       showMsg("Choose a form for each verb", curColor(), "Incomplete weave cancelled");

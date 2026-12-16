@@ -40,7 +40,7 @@ const twin = (() => {
     return new V3(x * 1.27, Math.cos(a) * 0.97, mouse ? 0 : x * (i < 6 ? -0.72 : 0.57));
   }
   function counting() {
-    return twinMode() && cast.level === "verb" && cast.steps.at(-1) === "Duplicate";
+    return twinMode() && !cast.sealed && cast.level === "verb" && cast.steps.at(-1) === "Duplicate";
   }
   const pipGeo = new THREE.IcosahedronGeometry(0.006, 1);
   const pipMat = basic(0xffe7a0, { depthTest: false, depthWrite: false });
@@ -66,8 +66,9 @@ const twin = (() => {
     labelT = 99;
   }
 
-  // Grip temporarily locks the selected form so moving the casting hand
-  // changes its parameters without selecting another rune.
+  // While a cast is sealed (grip held), moving the casting hand tunes the
+  // last form: hand spacing for size, a twist for Spin, a flick for Push or
+  // Pull (speed and direction), or a drawn path for Line.
   const adjustable = new Set([
     "Grow",
     "Shrink",
@@ -81,59 +82,52 @@ const twin = (() => {
   ]);
   const q = new THREE.Quaternion(),
     otherPos = new V3();
+  const handQuat = (hand, out) =>
+    hand === "mouse" ? camera.getWorldQuaternion(out) : hand.getWorldQuaternion(out);
   function adjust(hp, dt) {
     const hand = cast.hand,
       i = cast.steps.length - 1,
       form = cast.steps[i];
-    if (hand === "mouse" || cast.level !== "verb" || !adjustable.has(form)) return;
-    const other = controllers.find((h) => h !== hand && h.userData.connected);
-    if (!hand.userData.src?.gamepad?.buttons[1]?.pressed) {
-      if (cast.grip) {
-        cast.grip = null;
-        cast.lock = 0.17;
-        cast.anchor.copy(hp);
-        showMsg(pathText(), curColor(), "Release or choose another verb");
-      }
-      return;
-    }
+    if (!adjustable.has(form)) return null;
+    const other = hand === "mouse" ? null : controllers.find((h) => h !== hand && h.userData.connected);
     const span = other ? other.getWorldPosition(otherPos).distanceTo(hp) : 0.45;
     if (!cast.grip) {
       cast.grip = {
         origin: hp.clone(),
         last: hp.clone(),
         span,
-        rotation: hand.getWorldQuaternion(new THREE.Quaternion()).invert(),
+        rotation: handQuat(hand, new THREE.Quaternion()).invert(),
         points: [new V3()],
         speed: 0,
       };
-      pulse(hand, 0.32, 25);
+      return null;
     }
     const g = cast.grip,
       opts = (cast.params[i] ??= {});
-    cast.anchor.copy(hp);
-    let text;
     if (form === "Spin") {
-      hand.getWorldQuaternion(q).premultiply(g.rotation);
+      handQuat(hand, q).premultiply(g.rotation);
       opts.spin = THREE.MathUtils.clamp(-4 * Math.atan2(q.z, q.w), -4, 4);
-      text = opts.spin.toFixed(1) + " rad/s";
+      g.text = opts.spin.toFixed(1) + " rad/s";
     } else if (form === "Push" || form === "Pull") {
-      g.speed = Math.max(g.speed, hp.distanceTo(g.last) / Math.max(0.01, dt));
+      const step = hp.distanceTo(g.last),
+        v = step / Math.max(0.01, dt);
+      if (v > g.speed && v > 0.6) {
+        g.speed = v;
+        opts.dir = hp.clone().sub(g.last).normalize();
+      }
       opts.speed = THREE.MathUtils.clamp(g.speed * 2.5, 0.5, 8);
-      text = opts.speed.toFixed(1) + " m/s";
+      g.text = opts.speed.toFixed(1) + " m/s" + (opts.dir ? " · flicked" : "");
     } else if (form === "Line") {
       const p = hp.clone().sub(g.origin);
       if (g.points.length < 64 && g.points.at(-1).distanceTo(p) > 0.025) g.points.push(p);
       if (g.points.length > 1) opts.path = g.points;
-      text = "Path · " + g.points.length + " points";
+      g.text = "Path · " + g.points.length + " points";
     } else {
       opts.scale = THREE.MathUtils.clamp(1 + (span - g.span) * 2.4, 0.3, 2.6);
-      text = opts.scale.toFixed(1) + "×";
-    }
-    if (g.text !== text) {
-      showMsg(form + " · " + text, curColor(), "Release grip to keep weaving");
-      g.text = text;
+      g.text = opts.scale.toFixed(1) + "×";
     }
     g.last.copy(hp);
+    return form + " · " + g.text;
   }
   const live = [];
   const palette = {
@@ -228,7 +222,11 @@ const twin = (() => {
         if (form === "Compress") s.compressed = opts.scale ?? 0.45;
         if (form === "Lift") s.lift += 1.2;
         if (form === "Push" || form === "Pull") {
-          s.velocity = c.dir.clone().multiplyScalar((form === "Push" ? 1 : -1) * (opts.speed ?? 3));
+          // A flick throws the creation along the hand's motion; otherwise it
+          // travels along the aim (Pull brings it back toward you).
+          s.velocity = opts.dir
+            ? opts.dir.clone().multiplyScalar(opts.speed ?? 3)
+            : c.dir.clone().multiplyScalar((form === "Push" ? 1 : -1) * (opts.speed ?? 3));
           s.anchor = null;
           s.body = null;
           s.motion = null;
@@ -382,6 +380,23 @@ const twin = (() => {
     return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
   }
   const sun = sunInlay();
+  function dimsOf(s) {
+    const d =
+      s.shape === "Plane"
+        ? [1.85, 0.21, 1.85]
+        : s.shape === "Wall"
+          ? [2, 1.65, 0.24]
+          : s.shape === "Line"
+            ? [2, 0.16, 0.16]
+            : s.shape === "Ring"
+              ? [1.2, 1.2, 1.2]
+              : s.material === "Light"
+                ? [0.22, 0.22, 0.22]
+                : [0.54, 0.54, 0.54];
+    const v = new V3(...d).multiplyScalar(s.size);
+    if (s.compressed) v.y *= s.compressed;
+    return v;
+  }
   function build(w) {
     teardown(w);
     const s = w.state,
@@ -390,19 +405,7 @@ const twin = (() => {
     const plane = s.shape === "Plane",
       wall = s.shape === "Wall",
       line = s.shape === "Line";
-    const dims = plane
-      ? [1.85, 0.21, 1.85]
-      : wall
-        ? [2, 1.65, 0.24]
-        : line
-          ? [2, 0.16, 0.16]
-          : s.shape === "Ring"
-            ? [1.2, 1.2, 1.2]
-            : s.material === "Light"
-              ? [0.22, 0.22, 0.22]
-              : [0.54, 0.54, 0.54];
-    w.dims = new V3(...dims).multiplyScalar(s.size);
-    if (s.compressed) w.dims.y *= s.compressed;
+    w.dims = dimsOf(s);
     const mat = solid
       ? toon(col)
       : basic(col, { transparent: true, opacity: s.material === "Light" ? 0.95 : 0.73, depthWrite: false });
@@ -583,6 +586,34 @@ const twin = (() => {
       else animate(w, dt);
     }
   }
+  // A cast that does not build or edit a creation: Reveal, or Dispel and
+  // Shatter on their own.
+  const utility = (steps, verbs) =>
+    verbs[0] === "Reveal" || (steps.length === 1 && (steps[0] === "Dispel" || steps[0] === "Shatter"));
+  // Apply every pair to a draft without touching the world. The seal uses it
+  // to preview the spell, and release uses it to cast.
+  function compose(c, steps, verbs) {
+    const w = c.weave;
+    let state = w?.state || newState();
+    const history = w ? w.history.slice() : [];
+    for (let i = 0; i < steps.length; i++) {
+      if (steps[i] === "Undo") {
+        if (!history.length) return { error: "No earlier edit" };
+        state = history.pop();
+        continue;
+      }
+      const next = { ...state };
+      const err = apply(next, verbs[i], steps[i], c, w, cast.counts[i] || 2, cast.params[i]);
+      if (err) return { error: err };
+      history.push(state);
+      state = next;
+    }
+    if (!state.material)
+      return {
+        error: w && steps.includes("Undo") ? "undo-remove" : "Start with Create or aim at a creation",
+      };
+    return { state, history };
+  }
   function release(c, hp, steps, verbs, hand) {
     let w = c.weave;
     const fail = (msg) => {
@@ -625,28 +656,14 @@ const twin = (() => {
       showMsg(first, VC.Break);
       return;
     }
-    let state = w?.state || newState();
-    const history = w ? w.history.slice() : [];
-    for (let i = 0; i < steps.length; i++) {
-      if (steps[i] === "Undo") {
-        if (!history.length) return fail("No earlier edit");
-        state = history.pop();
-        continue;
-      }
-      const next = { ...state };
-      const err = apply(next, verbs[i], steps[i], c, w, cast.counts[i] || 2, cast.params[i]);
-      if (err) return fail(err);
-      history.push(state);
-      state = next;
+    const draft = compose(c, steps, verbs);
+    if (draft.error === "undo-remove") {
+      remove(w);
+      showMsg("Weave undone", VC.Break);
+      return;
     }
-    if (!state.material) {
-      if (w && steps.includes("Undo")) {
-        remove(w);
-        showMsg("Weave undone", VC.Break);
-        return;
-      }
-      return fail("Start with Create or aim at a creation");
-    }
+    if (draft.error) return fail(draft.error);
+    let { state, history } = draft;
     if (!w) {
       if (live.length >= 6) return fail("Six creations · Dispel one first");
       const pos = c.point.clone();
@@ -748,6 +765,13 @@ const twin = (() => {
     verbs,
     forms,
     voice,
+    compose,
+    utility,
+    dimsOf,
+    colour,
+    hard,
+    summary,
+    palette,
     colors,
     direction,
     counting,
