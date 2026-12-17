@@ -172,7 +172,7 @@ const sealCircle = (() => {
         : new THREE.IcosahedronGeometry(0.5, 1);
     parts.pieces = [];
     const n = s.copies || 1;
-    const spacing = (Math.max(d.x, d.z) + 0.006) * (s.compact ? 0.65 : 1);
+    const spacing = (Math.max(d.x, d.z) + 0.006);
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(i ? geo.clone() : geo, i ? mat.clone() : mat);
       m.scale.copy(d);

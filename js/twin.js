@@ -155,15 +155,24 @@ const twin = (() => {
   const newState = () => ({
     material: null,
     shape: "Sphere",
+    base: null, // the body shape chosen with Plane, Sphere or Wall
     size: 1,
     copies: 1,
     anchor: null,
-    layout: "Line",
+    layout: null, // Line, Ring or Scatter
     lift: 0,
   });
-  function nearest(pos, except) {
+  // Line and Ring arrange copies; on a single piece they are its shape.
+  // Worked out after every pair so the order they were cast in never matters.
+  function resolve(s) {
+    s.shape =
+      s.copies === 1 && !s.base && !s.path && (s.layout === "Line" || s.layout === "Ring")
+        ? s.layout
+        : s.base || "Sphere";
+  }
+  function nearest(pos, except, within = Infinity) {
     let best,
-      dist = Infinity;
+      dist = within * within;
     for (const b of bodies) {
       if (b.dead || b.fixed || b === except) continue;
       const d = pos.distanceToSquared(b.mesh.position);
@@ -179,16 +188,13 @@ const twin = (() => {
     switch (verb) {
       case "Create":
         s.material = form;
-        s.frozen = false;
-        s.solid = null;
         break;
       case "Shape":
         if (form === "Plane" && opts.scale) s.size = opts.scale;
         if (form === "Line" || form === "Ring") {
           s.layout = form;
           s.path = opts.path;
-          if (s.copies === 1 && !opts.path) s.shape = form;
-        } else s.shape = form;
+        } else s.base = form;
         break;
       case "Transform":
         if (form === "Grow" || form === "Shrink")
@@ -197,12 +203,8 @@ const twin = (() => {
             0.25,
             3,
           );
-        else if (form === "Freeze") {
-          s.frozen = true;
-          s.velocity = null;
-          s.spin = false;
-          s.motion = null;
-        } else {
+        else if (form === "Freeze") s.frozen = true;
+        else {
           s.solid = form === "Harden";
           s.frozen = false;
         }
@@ -223,46 +225,40 @@ const twin = (() => {
         }
         break;
       case "Force":
-        if (form === "Spin") s.spin = opts.spin != null ? opts.spin * (opts.k ?? 1) : s.spin ? 0 : 1;
+        if (form === "Spin")
+          s.spin = THREE.MathUtils.clamp(
+            opts.spin != null ? opts.spin * (opts.k ?? 1) : (s.spin || 0) + (opts.k ?? 1),
+            -6,
+            6,
+          );
         if (form === "Compress") s.compressed = opts.scale ?? 0.45;
         if (form === "Lift") s.lift += 1.2 * (opts.k ?? 1);
-        if (form === "Push" || form === "Pull") {
-          // A flick throws the creation along the hand's motion; otherwise it
-          // travels along the aim (Pull brings it back toward you).
-          s.velocity = opts.dir
-            ? opts.dir.clone().multiplyScalar((opts.speed ?? 3) * (opts.k ?? 1))
-            : c.dir.clone().multiplyScalar((form === "Push" ? 1 : -1) * (opts.speed ?? 3) * (opts.k ?? 1));
-          s.anchor = null;
-          s.body = null;
-          s.motion = null;
-        }
+        // A kick. Its direction is worked out once the whole weave is known,
+        // because it depends on what the creation is bound to (see kickOf).
+        if (form === "Push" || form === "Pull")
+          s.kick = { pull: form === "Pull", speed: (opts.speed ?? 3) * (opts.k ?? 1), dir: opts.dir || null };
         break;
       case "Bind":
+        // Together merges; it is resolved once the weave is complete.
         if (form === "Together") {
-          s.compact = true;
+          s.merge = true;
           break;
         }
+        // Bind sets what the creation refers to: where it rests, what it
+        // orbits, follows or springs back to, and where forces push from.
         s.anchor = form;
         s.body = null;
-        s.velocity = null;
-        if (s.motion === "Seek" || s.motion === "Follow") s.motion = null;
         if (form === "Target") {
-          const body = w?.originBody || c.body;
-          if (!body || body.dead || body.fixed) return "Create on a movable prop to bind it";
+          let body = w?.originBody || c.body;
+          if (!body || body.dead || body.fixed) body = nearest(w?.group.position || c.point, null, 4);
+          if (!body) return "No movable object nearby to bind to";
           s.body = body;
         }
         if (form === "Self") s.offset = camera.getWorldDirection(new V3()).multiplyScalar(2.25);
         break;
       case "Animate":
         s.motion = form;
-        if (form === "Seek" || form === "Follow") {
-          s.anchor = null;
-          s.body = null;
-          s.velocity = null;
-        }
         if (form === "Orbit") s.radius = opts.scale ?? 1;
-        if (form === "Seek" && !nearest(w?.group.position || c.point, s.body))
-          return "No movable prop to seek";
         break;
       case "Influence":
         s.field = form;
@@ -273,7 +269,7 @@ const twin = (() => {
         s.body = null;
         s.motion = null;
         s.field = null;
-        s.compact = false;
+        s.kick = null;
         s.velocity = null;
         s.spin = false;
         break;
@@ -291,8 +287,7 @@ const twin = (() => {
     s.shape === "Sphere" &&
     !s.anchor &&
     !s.motion &&
-    !s.frozen &&
-    !s.compact;
+    !s.frozen;
   function dropStones(w, previous, prior) {
     const s = w.state;
     for (const [i, m] of w.surfaces.entries()) {
@@ -479,7 +474,8 @@ const twin = (() => {
       }
       if (solid && geom !== ring) w.surfaces.push(m);
     }
-    if (s.copies > 1 || s.motion === "Orbit" || geom === ring) {
+    // A hub marks the centre of a group; none when it would sit in your head.
+    if ((s.copies > 1 || s.motion === "Orbit" || geom === ring) && !(s.anchor === "Self" && s.motion === "Orbit")) {
       const hub = add(w.group, gem, trim, 0, 0, 0, 0.16, 0.25, 0.16);
       hit(w, hub);
     }
@@ -492,6 +488,47 @@ const twin = (() => {
   const delta = new V3(),
     goal = new V3(),
     head = new V3();
+  // A bound creation is held to its rest point by a tie. Thrown off, it slows
+  // against a steady pull like a boomerang, then the tie reels it back in
+  // without overshooting. Unbound, a kick sends it drifting until drag stops it.
+  const TIE_PULL = 6,
+    TIE_K = 1,
+    TIE_W = 2.6,
+    DRAG = 0.5;
+  const tieAcc = new V3();
+  function tie(w, dt) {
+    const off = w.off,
+      vel = w.vel;
+    if (vel.dot(off) > 0)
+      tieAcc
+        .copy(off)
+        .normalize()
+        .multiplyScalar(-TIE_PULL)
+        .addScaledVector(off, -TIE_K);
+    else tieAcc.copy(off).multiplyScalar(-TIE_W * TIE_W).addScaledVector(vel, -2 * TIE_W);
+    vel.addScaledVector(tieAcc, dt);
+    off.addScaledVector(vel, dt);
+  }
+  // Where a creation rests, given what it is bound to. Orbit circles this point.
+  function restPoint(w, out) {
+    const s = w.state,
+      d = w.dims;
+    camera.getWorldPosition(head);
+    if (s.anchor === "Self") {
+      out.copy(head);
+      if (s.motion === "Orbit") out.y -= 0.35;
+      else if (s.shape === "Plane") out.y = w.floor + d.y * 0.5;
+      else out.add(s.offset);
+    } else if (s.body) {
+      out.copy(s.body.mesh.position);
+      if (s.motion !== "Orbit") out.addScaledVector(UP, s.body.r + d.y * 0.5 + 0.12);
+    } else {
+      out.copy(w.origin);
+      if (s.anchor === "Ground") out.y = surfaceHeight(out.x, out.z) + d.y * 0.5;
+    }
+    return out;
+  }
+  const travels = (s) => s.motion === "Follow" || s.motion === "Seek";
   function animate(w, dt) {
     w.age += dt;
     const s = w.state,
@@ -509,41 +546,62 @@ const twin = (() => {
       applyField(w, dt);
       return;
     }
-    if (s.velocity) w.origin.addScaledVector(s.velocity, dt);
-    if (s.anchor === "Self") {
-      w.origin.copy(head);
-      if (s.shape === "Plane") w.origin.y = w.floor + d.y * 0.5;
-      else w.origin.add(s.offset);
-    } else if (s.body) w.origin.copy(s.body.mesh.position).addScaledVector(UP, s.body.r + d.y * 0.5 + 0.12);
-    else if (s.anchor === "Ground") w.origin.y = surfaceHeight(w.origin.x, w.origin.z) + d.y * 0.5;
-    if (!s.anchor && (s.motion === "Follow" || s.motion === "Seek")) {
-      const target = s.motion === "Seek" ? nearest(w.origin, s.body) : null;
+    if (travels(s)) {
+      // Follow and Seek move toward a goal at their own pace. Bind picks the
+      // goal: Follow trails what it is bound to (you by default), and Seek
+      // hunts the bound object or the object nearest its reference.
+      let target = null;
+      if (s.motion === "Seek")
+        target =
+          s.anchor === "Target" && s.body
+            ? s.body
+            : nearest(s.anchor === "Self" ? player.position : w.origin, s.body);
       if (target) goal.copy(target.mesh.position).addScaledVector(UP, target.r + 0.6);
+      else if (s.anchor) restPoint(w, goal);
       else goal.copy(head).addScaledVector(camForwardFlat(), 2);
       w.origin.lerp(goal, 1 - Math.exp(-dt * 2));
+      w.origin.addScaledVector(w.vel, dt);
+      w.vel.multiplyScalar(Math.exp(-DRAG * dt));
+      if (s.anchor === "Ground") w.origin.y = surfaceHeight(w.origin.x, w.origin.z) + d.y * 0.5;
+      g.position.copy(w.origin);
+    } else if (s.anchor || s.body) {
+      restPoint(w, goal);
+      tie(w, dt);
+      g.position.copy(goal).add(w.off);
+    } else {
+      w.origin.addScaledVector(w.vel, dt);
+      w.vel.multiplyScalar(Math.exp(-DRAG * dt));
+      g.position.copy(w.origin);
     }
-    g.position.copy(w.origin);
     w.height = THREE.MathUtils.lerp(w.height, s.lift, 1 - Math.exp(-dt * 1.9));
     g.position.y += w.height;
     if (s.motion === "Wander")
       g.position.add(delta.set(0.62 * Math.sin(t), 0.32 * Math.cos(t * 1.45), 0.49 * Math.sin(t * 0.78)));
     if (s.motion === "Repeat") g.position.y += 0.42 * (1 - Math.cos(t * 2));
     g.rotation.y = w.yaw + (s.spin ? t * s.spin : 0);
-    const spacing = (Math.max(d.x, d.z) + 0.22) * (s.compact ? 0.65 : 1);
+    const spacing = Math.max(d.x, d.z) + 0.22;
+    // Bound to something, Orbit circles it level and wide enough to clear it;
+    // unbound, the copies circle their own centre.
+    const circling = s.motion === "Orbit" && (s.anchor || s.body);
     const radius = Math.max(
-      0.86 * (s.radius || 1),
+      (circling ? 1.3 : 0.86) * (s.radius || 1),
+      circling ? Math.max(d.x, d.z) / 2 + 0.75 + (s.body ? s.body.r : 0) : 0,
       spacing / (2 * Math.sin(Math.PI / Math.max(2, s.copies))),
     );
     for (let i = 0; i < s.copies; i++) {
-      const p = w.parts[i].position;
+      const part = w.parts[i],
+        p = part.position;
       const a = (tau * i) / s.copies + (s.motion === "Orbit" ? t * 0.85 : 0);
+      part.rotation.y = 0;
       if (s.motion === "Orbit" || (s.layout === "Ring" && s.copies > 1)) {
-        const tilt = s.shape === "Plane" ? 0 : 0.96;
+        const tilt = circling || s.shape === "Plane" ? 0 : 0.96;
         p.set(
           radius * Math.cos(a),
           radius * Math.sin(a) * Math.sin(tilt),
           radius * Math.sin(a) * Math.cos(tilt),
         );
+        // Walls and slabs in a level circle face outward, like a shield.
+        if (!tilt) part.rotation.y = Math.PI / 2 - a;
       } else if (w.path) p.copy(w.path[i]);
       else if (s.layout === "Scatter")
         p.set(
@@ -625,7 +683,54 @@ const twin = (() => {
       return {
         error: w && steps.includes("Undo") ? "undo-remove" : "Start with Create or aim at a creation",
       };
-    return { state, history, tally, weak };
+    // Pairs that depend on the whole weave are settled last, so a cast reads
+    // the same in any order.
+    state = { ...state };
+    const absorb = [];
+    if (state.merge) {
+      state.merge = false;
+      if (state.copies > 1) {
+        // Copies fuse into one piece with their combined volume.
+        state.size = THREE.MathUtils.clamp(state.size * Math.cbrt(state.copies), 0.25, 3);
+        state.copies = 1;
+        state.layout = null;
+        state.path = null;
+      } else {
+        const here = w?.group.position || c.point;
+        const other = live
+          .filter((o) => o !== w && o.group.position.distanceTo(here) < 3)
+          .sort((a, b) => a.group.position.distanceTo(here) - b.group.position.distanceTo(here))[0];
+        if (!other) return { error: "Nothing to merge · Duplicate it first, or cast near another creation" };
+        const o = other.state;
+        state.size = THREE.MathUtils.clamp(Math.cbrt(state.size ** 3 + o.size ** 3 * o.copies), 0.25, 3);
+        absorb.push(other);
+      }
+    }
+    if (state.kick && state.kick !== w?.state?.kick) state.velocity = kickOf(state, w, c);
+    if (
+      state.motion === "Seek" &&
+      !(state.anchor === "Target" && state.body) &&
+      !nearest(state.anchor === "Self" ? player.position : w?.group.position || c.point, state.body)
+    )
+      return { error: "No movable object to seek" };
+    resolve(state);
+    return { state, history, tally, weak, absorb };
+  }
+  // Push sends a creation away from what it is bound to, Pull draws it in:
+  // toward you when unbound or bound to you, toward the object it is bound to,
+  // or down to the ground. A flick sets the direction outright.
+  function kickOf(s, w, c) {
+    const k = s.kick,
+      from = w ? w.group.position : c.point;
+    let dir;
+    if (k.dir) dir = k.dir.clone();
+    else {
+      if (s.anchor === "Target" && s.body) dir = s.body.mesh.position.clone().sub(from);
+      else if (s.anchor === "Ground") dir = new V3(0, -1, 0);
+      else dir = c.dir.clone().negate();
+      if (!k.pull) dir.negate();
+    }
+    return dir.normalize().multiplyScalar(k.speed);
   }
   function release(c, hp, steps, verbs, hand) {
     let w = c.weave;
@@ -659,7 +764,7 @@ const twin = (() => {
         showMsg(
           s.anchor || "Unbound",
           VC.Reveal,
-          [s.body?.kind, s.motion, s.field, s.compact ? "Together" : ""].filter(Boolean).join(" · ") ||
+          [s.body?.kind, s.motion, s.field].filter(Boolean).join(" · ") ||
             "No active links",
         );
       else showMsg(summary(s), VC.Reveal, (hard(s) ? "Hard" : "Soft") + " · " + s.size.toFixed(2) + "× size");
@@ -683,6 +788,11 @@ const twin = (() => {
     if (draft.error) return fail(draft.error);
     if (draft.world) return enchant.release(c, hp, draft, verbs, hand);
     let { state, history } = draft;
+    // Bind › Together folds a nearby creation into this one.
+    for (const o of draft.absorb || []) {
+      burst(o.group.position, colour(o.state), 22, 1.1, 0.5, 0.5, 0.2);
+      remove(o);
+    }
     if (!w) {
       if (live.length >= maxLive) return fail("Ten creations · Dispel one first");
       const pos = c.point.clone();
@@ -700,6 +810,8 @@ const twin = (() => {
         age: 0,
         height: 0,
         floor: player.position.y,
+        vel: new V3(),
+        off: new V3(),
         yaw: Math.atan2(-forward.x, -forward.z),
         stones: [],
         solids: [],
@@ -708,7 +820,8 @@ const twin = (() => {
       };
       live.push(w);
     }
-    if (w.state?.anchor && !state.anchor) w.origin.copy(w.group.position).addScaledVector(UP, -w.height);
+    // Where it is now, so a change of binding moves it there smoothly.
+    const was = w.group.position.clone().addScaledVector(UP, -w.height);
     const prior = w.state,
       previous = w.stones;
     if (previous.length) {
@@ -730,6 +843,17 @@ const twin = (() => {
     w.history = history.slice(-32);
     for (const f in draft.tally) wear.spend(w, f, draft.tally[f]);
     build(w);
+    const tied = (x) => !!(x && (x.anchor || x.body) && !travels(x));
+    if (
+      !looseStone(state) &&
+      (prior?.anchor !== state.anchor || prior?.body !== state.body || travels(prior || {}) !== travels(state))
+    ) {
+      // Newly bound: it starts where it was and the tie draws it in.
+      w.origin.copy(was);
+      w.off.set(0, 0, 0);
+      if (tied(state)) w.off.copy(was).sub(restPoint(w, new V3())).clampLength(0, 15);
+    }
+    if (state.velocity && state.velocity !== prior?.velocity && !looseStone(state)) w.vel.copy(state.velocity);
     if (
       state.shape === "Plane" &&
       !state.anchor &&

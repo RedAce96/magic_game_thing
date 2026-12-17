@@ -18,7 +18,18 @@ Hold the trigger through any number of verb and form pairs. Release to cast, or 
 
 Try **Create → Light**, **Divide → Duplicate**, **Animate → Orbit**, **Bind → Self**. Pause after Duplicate to count from two to eight with notes and haptics. Continue to the next verb to lock the count, or release to cast. Copies share one editable spell. Aim at any copy or the central diamond.
 
-**Weave the world.** Leave out Create and aim at something that isn't a creation, and the weave changes the world instead. Bind chooses where it lands: **Target** (the default) is the object you aim at, **Ground** is a 2 m area at the cursor, and **Self** is the area around you. Transform grows, shrinks, hardens (heavier), softens (lighter) or freezes; Force pushes, pulls, lifts, spins or compresses; Influence magnetizes, repels, slows or speeds up; Shape makes a slab, a beam or the original form; Break shatters or dispels. **Transform → Freeze + Bind → Ground** freezes what's there and leaves a slick ice patch for 20 s. Objects marked as warded turn the spell aside. Reveal on an object reads its enchantments.
+**Order doesn't matter.** Each pair sets its own part of the spell, and no pair quietly undoes another: Freeze makes something ice without stopping its orbit, and Push no longer unbinds it. Pairs that depend on the whole weave (merging, which way a kick goes, Line or Ring on a single piece) are settled after every pair is read. Two pairs that set the same part (Harden then Soften, two materials) still go to the last one. Break → Sever clears bindings, motion, fields and spin.
+
+**Bind is the reference.** Whatever a creation is bound to is what it rests at, orbits, follows and springs back to, and what forces push from:
+
+- **Orbit** circles what it's bound to: Bind → Self orbits you (walls face outward like a shield), Bind → Target orbits that object. Unbound copies circle their own centre.
+- **Follow** trails what it's bound to (you by default). **Seek** hunts the bound object, or the object nearest you with Bind → Self.
+- **Push** sends a creation away from its reference and **Pull** draws it in (toward you when unbound). A flick sets the direction outright.
+- A bound creation is on a tie: kick it and it flies out, slows, and comes back, like a boomerang. Binding a creation draws it in from where it is. An unbound creation drifts after a kick until drag stops it.
+
+**Merge.** **Bind → Together** fuses copies into one piece with their combined volume, so four copies merged are about 1.6× the size, and Split then Together gets the original back. On a single piece it absorbs the nearest creation within 3 m.
+
+**Weave the world.** Leave out Create and aim at something that isn't a creation, and the weave changes the world instead. Aim at an object and the weave lands on it. Aim at open ground and Bind picks an area: **Ground** is 2 m at the cursor and **Self** is 2.5 m around you. Bind is still the reference, so **Force → Pull + Bind → Self** aimed at a crate pulls it to you. Transform grows, shrinks, hardens (heavier), softens (lighter) or freezes; Force pushes, pulls, lifts, spins or compresses; Influence magnetizes, repels, slows or speeds up; Shape makes a slab, a beam or the original form; Break shatters or dispels. **Transform → Freeze + Bind → Ground** freezes what's there and leaves a slick ice patch for 20 s. Objects marked as warded turn the spell aside. Reveal on an object reads its enchantments.
 
 **Repeats weaken.** The same form on the same thing (an object, a creation, or one patch of ground) works at full strength twice, then at half, a quarter and so on, whether the repeats come in one weave or several. Each use wears off over 12 s. The sealed circle shows a weakened rune small and faded.
 

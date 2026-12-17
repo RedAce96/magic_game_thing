@@ -1,9 +1,11 @@
 // World weaving and repeat decay for the two-ring weave.
 //
 // A weave with no Create step, cast without aiming at a creation, changes the
-// world instead of making something. Bind chooses where it lands: Target (the
-// default) is the object you aim at, Ground is a small area at the cursor, and
-// Self is the area around you. Objects with `ward` set ignore it.
+// world instead of making something. Aim at an object and the weave lands on
+// it; aim at open ground and Bind picks an area: Ground is a small area at the
+// cursor, Self the area around you. Either way Bind is the reference that
+// Push drives away from and Pull draws toward, as it is for creations.
+// Objects with `ward` set ignore it.
 //
 // Repeat decay: the same form on the same thing works at full strength twice,
 // then at half, a quarter and so on. Each use wears off over WEAR_RECOVER
@@ -72,7 +74,10 @@ const enchant = (() => {
   };
   const centreOf = (scope, c) =>
     scope === "Self" ? player.position.clone() : scope === "Ground" ? groundPoint(c) : c.point.clone();
+  // An object hit directly is always the target; Bind then only sets the reference.
+  const struck = (c) => c.body && !c.body.dead && c.body.kind !== "debris";
   function targetsOf(scope, c) {
+    if (struck(c)) return [c.body];
     if (scope === "Target") {
       const b = propTarget(c);
       return b ? [b] : [];
@@ -103,7 +108,8 @@ const enchant = (() => {
     const all = targetsOf(scope, c),
       targets = all.filter((b) => !b.ward),
       warded = all.length - targets.length;
-    const freezesGround = scope !== "Target" && actions.some((a) => a.form === "Freeze");
+    const single = scope === "Target" || struck(c);
+    const freezesGround = !single && actions.some((a) => a.form === "Freeze");
     if (!targets.length && !freezesGround)
       return {
         error: warded
@@ -119,7 +125,7 @@ const enchant = (() => {
       tally[a.form] = (tally[a.form] || 0) + 1;
       a.k = wear.factor(wear.used(key, a.form) + tally[a.form] - 1);
     }
-    return { world: true, scope, targets, actions, warded, centre: centreOf(scope, c), freezesGround };
+    return { world: true, scope, single, targets, actions, warded, centre: centreOf(scope, c), freezesGround };
   }
 
   // ---------- applying actions to one body
@@ -153,12 +159,23 @@ const enchant = (() => {
       k = a.k,
       p = b.mesh.position,
       opts = cast.params[a.i] || {};
-    const away = () =>
-      ctx.scope === "Target" ? opts.dir || ctx.dir : p.clone().sub(ctx.centre).setY(0.25).normalize();
-    const toward = () =>
-      ctx.scope === "Target"
-        ? player.position.clone().setY(p.y).sub(p).normalize().setY(0.15).normalize()
-        : ctx.centre.clone().sub(p).setY(0.15).normalize();
+    // The reference is you for Target, otherwise the Bind point. A flick wins.
+    const fromYou = ctx.scope === "Target";
+    const away = () => {
+      if (opts.dir) return opts.dir.clone();
+      if (fromYou) return ctx.dir.clone();
+      const v = p.clone().sub(ctx.centre);
+      // Straight above or below the reference (Ground on a single object): up.
+      if (v.x * v.x + v.z * v.z < 0.04) return UP.clone();
+      return v.setY(0).normalize().setY(0.25).normalize();
+    };
+    const toward = () => {
+      if (opts.dir) return opts.dir.clone();
+      const r = fromYou ? player.position : ctx.centre;
+      const v = r.clone().setY(p.y).sub(p);
+      if (v.lengthSq() < 0.04) return UP.clone().negate();
+      return v.normalize().setY(0.15).normalize();
+    };
     switch (form) {
       case "Push":
       case "Pull":
@@ -261,7 +278,7 @@ const enchant = (() => {
       }
     }
     if (plan.freezesGround) icePatch(plan.centre, plan.scope === "Self" ? 1.8 : 1.4);
-    if (plan.scope !== "Target") wave(plan.centre.clone().setY(plan.centre.y + 0.05), curColor(), 2, 0.6);
+    if (!plan.single) wave(plan.centre.clone().setY(plan.centre.y + 0.05), curColor(), 2, 0.6);
     wakeGarden(c.point);
     sndCast(verbs, c.point);
     pulse(hand, 0.65, 45);
