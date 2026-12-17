@@ -32,7 +32,8 @@ const twin = (() => {
   const forms = Object.fromEntries(
     Object.entries(names).map(([k, v]) => [k, { mods: v.map((name) => ({ name })) }]),
   );
-  const limit = 8;
+  const limit = 8, // copies in one creation
+    maxLive = 10; // creations alive at once
   function direction(i, mouse) {
     // Spread the two arcs in projection so desktop drags can resolve all ten.
     const a = ([0, 36, 144, 180, 216, 324, 72, 108, 252, 288][i] * Math.PI) / 180;
@@ -191,7 +192,11 @@ const twin = (() => {
         break;
       case "Transform":
         if (form === "Grow" || form === "Shrink")
-          s.size = THREE.MathUtils.clamp(s.size * (opts.scale ?? (form === "Grow" ? 1.4 : 1 / 1.4)), 0.25, 3);
+          s.size = THREE.MathUtils.clamp(
+            s.size * (opts.scale ?? (form === "Grow" ? 1.4 : 1 / 1.4)) ** (opts.k ?? 1),
+            0.25,
+            3,
+          );
         else if (form === "Freeze") {
           s.frozen = true;
           s.velocity = null;
@@ -218,15 +223,15 @@ const twin = (() => {
         }
         break;
       case "Force":
-        if (form === "Spin") s.spin = opts.spin ?? (s.spin ? 0 : 1);
+        if (form === "Spin") s.spin = opts.spin != null ? opts.spin * (opts.k ?? 1) : s.spin ? 0 : 1;
         if (form === "Compress") s.compressed = opts.scale ?? 0.45;
-        if (form === "Lift") s.lift += 1.2;
+        if (form === "Lift") s.lift += 1.2 * (opts.k ?? 1);
         if (form === "Push" || form === "Pull") {
           // A flick throws the creation along the hand's motion; otherwise it
           // travels along the aim (Pull brings it back toward you).
           s.velocity = opts.dir
-            ? opts.dir.clone().multiplyScalar(opts.speed ?? 3)
-            : c.dir.clone().multiplyScalar((form === "Push" ? 1 : -1) * (opts.speed ?? 3));
+            ? opts.dir.clone().multiplyScalar((opts.speed ?? 3) * (opts.k ?? 1))
+            : c.dir.clone().multiplyScalar((form === "Push" ? 1 : -1) * (opts.speed ?? 3) * (opts.k ?? 1));
           s.anchor = null;
           s.body = null;
           s.motion = null;
@@ -594,6 +599,10 @@ const twin = (() => {
   // to preview the spell, and release uses it to cast.
   function compose(c, steps, verbs) {
     const w = c.weave;
+    // No creation aimed at and nothing created: the weave changes the world.
+    if (!w && !verbs.includes("Create")) return enchant.compose(c, steps, verbs);
+    const tally = {},
+      weak = [];
     let state = w?.state || newState();
     const history = w ? w.history.slice() : [];
     for (let i = 0; i < steps.length; i++) {
@@ -603,7 +612,11 @@ const twin = (() => {
         continue;
       }
       const next = { ...state };
-      const err = apply(next, verbs[i], steps[i], c, w, cast.counts[i] || 2, cast.params[i]);
+      // Repeats of a form on one creation weaken (enchant.js).
+      tally[steps[i]] = (tally[steps[i]] || 0) + 1;
+      const k = wear.factor(wear.used(w, steps[i]) + tally[steps[i]] - 1);
+      if (k < 1) weak.push(i);
+      const err = apply(next, verbs[i], steps[i], c, w, cast.counts[i] || 2, { ...cast.params[i], k });
       if (err) return { error: err };
       history.push(state);
       state = next;
@@ -612,7 +625,7 @@ const twin = (() => {
       return {
         error: w && steps.includes("Undo") ? "undo-remove" : "Start with Create or aim at a creation",
       };
-    return { state, history };
+    return { state, history, tally, weak };
   }
   function release(c, hp, steps, verbs, hand) {
     let w = c.weave;
@@ -624,7 +637,13 @@ const twin = (() => {
     if (first === "Hidden" && steps.length === 1) return weave.release(c, hp, ["Glyphs"], verbs, hand);
     if (verbs[0] === "Reveal") {
       if (steps.length !== 1) return fail("Cast Reveal on its own");
-      if (!w) return fail("Aim at a creation");
+      if (!w) {
+        const b = propTarget(c);
+        if (!b) return fail("Aim at a creation or an object");
+        showReadout(b, 6);
+        sndCast(verbs, c.point);
+        return showMsg(b.kind, VC.Reveal, (b.ward ? "Warded · " : "") + describeProps(b));
+      }
       const s = w.state;
       if (first === "Memory")
         showMsg(
@@ -646,8 +665,7 @@ const twin = (() => {
       else showMsg(summary(s), VC.Reveal, (hard(s) ? "Hard" : "Soft") + " · " + s.size.toFixed(2) + "× size");
       return;
     }
-    if (steps.length === 1 && (first === "Dispel" || first === "Shatter")) {
-      if (!w) return fail("Aim at a creation");
+    if (steps.length === 1 && (first === "Dispel" || first === "Shatter") && w) {
       if (first === "Shatter")
         for (const p of w.stones.length ? w.surfaces : w.parts)
           burst(p.getWorldPosition(new V3()), colour(w.state), 38, 3, 0.8, 1, 4);
@@ -663,9 +681,10 @@ const twin = (() => {
       return;
     }
     if (draft.error) return fail(draft.error);
+    if (draft.world) return enchant.release(c, hp, draft, verbs, hand);
     let { state, history } = draft;
     if (!w) {
-      if (live.length >= 6) return fail("Six creations · Dispel one first");
+      if (live.length >= maxLive) return fail("Ten creations · Dispel one first");
       const pos = c.point.clone();
       if (c.body) pos.copy(c.body.mesh.position).addScaledVector(UP, c.body.r + 0.5);
       else if (pos.distanceTo(c.origin) > 8) pos.copy(c.origin).addScaledVector(c.dir, 3);
@@ -709,6 +728,7 @@ const twin = (() => {
     }
     w.state = state;
     w.history = history.slice(-32);
+    for (const f in draft.tally) wear.spend(w, f, draft.tally[f]);
     build(w);
     if (
       state.shape === "Plane" &&

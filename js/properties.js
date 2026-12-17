@@ -1,10 +1,11 @@
 // Property states: spells change an object's physical properties (friction, polarity, heat)
 // rather than firing one-off effects, and the physics in bodies.js reads them.
-// The player keeps at most PROP_BUDGET changes going; casting another releases the oldest.
+// The player keeps at most propBudget() changes going; casting another releases the oldest.
 // Opposite casts on one object cancel back to normal. See the design doc for the full plan.
 // ---------- property states
-const PROP_LIFE = 20,
-  PROP_BUDGET = 3;
+const PROP_LIFE = 20;
+// The two-ring weave allows ten effects at once; classic casting keeps three.
+const propBudget = () => (typeof twinMode === "function" && twinMode() ? 10 : 3);
 const PROPS = {
   friction: { label: "Friction", names: { "-1": "Slick", 0: "Normal", 1: "Sticky" } },
   polarity: { label: "Polarity", names: { "-1": "Repel", 0: "None", 1: "Attract" } },
@@ -99,12 +100,12 @@ function castProp(b, prop, level) {
   b.props[prop] = e;
   propEffects.push(e);
   let note = names[level];
-  if (propEffects.length > PROP_BUDGET) {
+  if (propEffects.length > propBudget()) {
     const old = propEffects[0];
     dropEffect(old);
     note += ` · oldest released (${PROPS[old.prop].names[old.level]})`;
   }
-  note += ` · ${propEffects.length}/${PROP_BUDGET} held`;
+  note += ` · ${propEffects.length}/${propBudget()} held`;
   if (
     prop === "polarity" &&
     level > 0 &&

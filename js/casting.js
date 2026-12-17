@@ -272,7 +272,10 @@ function updateSealed(hp, dt) {
   let tuning = twin.adjust(hp, dt);
   if (tuning && cast.tuneFirst == null) cast.tuneFirst = tuning;
   if (tuning === cast.tuneFirst) tuning = null;
-  const draft = twin.utility(cast.steps, cast.verbs) ? {} : twin.compose(c, cast.steps, cast.verbs);
+  const tool =
+    cast.verbs[0] === "Reveal" ||
+    (c.weave && cast.steps.length === 1 && ["Dispel", "Shatter"].includes(cast.steps[0]));
+  const draft = tool ? {} : twin.compose(c, cast.steps, cast.verbs);
   if (draft.error === "undo-remove") draft.error = null;
   const changed = sealCircle.show(draft, cast.steps, cast.verbs);
   const dir = cast.hand === "mouse" ? src.dir : ctrlRay(cast.hand).dir;
@@ -280,10 +283,24 @@ function updateSealed(hp, dt) {
   if (changed || (tuning && tuning !== cast.tuning)) {
     cast.tuning = tuning;
     const s = draft.state;
+    const n = draft.targets?.length;
+    const head = draft.error
+      ? "Fizzles: " + draft.error
+      : draft.world
+        ? draft.actions.map((a) => a.form).join(" · ") +
+          " · " +
+          (n ? n + (n === 1 ? " object" : " objects") : "the ground")
+        : s
+          ? twin.summary(s)
+          : pathText();
+    const weak = draft.world ? draft.actions.some((a) => a.k < 1) : draft.weak?.length;
     showMsg(
-      tuning || (draft.error ? "Fizzles: " + draft.error : s ? twin.summary(s) : pathText()),
+      tuning || head,
       draft.error ? "#d9a0a0" : s ? twin.colour(s) : curColor(),
-      draft.error ? "Open the grip to fix it" : "Release the trigger to cast · open the grip to keep weaving",
+      draft.error
+        ? "Open the grip to fix it"
+        : (weak ? "Weakened by repeats · " : "") +
+            "Release the trigger to cast · open the grip to keep weaving",
     );
     labelT = 99;
   }

@@ -71,6 +71,8 @@ const sealCircle = (() => {
         return [loop(polygon(40, r), color), loop(polygon(40, r * 0.82), color, 0.6)];
       case "Line":
         return [loop([new V3(-r, 0, 0), new V3(r, 0, 0)], color)];
+      case "World": // a world weave: two crossed triangles
+        return [loop(polygon(3, r), color), loop(polygon(3, r, Math.PI), color)];
       default:
         return [loop(polygon(40, r), color)];
     }
@@ -79,8 +81,12 @@ const sealCircle = (() => {
     clear();
     const s = draft.state,
       bad = !!draft.error,
-      tool = !s && !bad;
-    const main = bad ? 0x8a6a6a : s ? twin.colour(s) : new THREE.Color(twin.colors[verbs[0]] || VC[verbs[0]]);
+      world = !!draft.world,
+      tool = !s && !bad && !world;
+    const lead = world ? verbs[draft.actions[0].i] : verbs[0];
+    const main = bad ? 0x8a6a6a : s ? twin.colour(s) : new THREE.Color(twin.colors[lead] || VC[lead]);
+    const weak = new Set(world ? draft.actions.filter((a) => a.k < 1).map((a) => a.i) : draft.weak || []);
+    const anchor = s?.anchor || (world ? draft.scope : null);
     const gold = bad ? 0x9a8f8f : 0xffe3a0;
     parts = { spin: new THREE.Group(), counter: new THREE.Group(), bad, state: s };
     root.add(parts.spin, parts.counter);
@@ -106,16 +112,19 @@ const sealCircle = (() => {
       const verb = verbs[i];
       const g = flat((glyphs[verb] || glyphs.Reveal)(), twin.colors[verb] || VC[verb] || 0xffffff, 0.95);
       const a = (i * tau) / Math.max(steps.length, 3);
-      g.scale.setScalar(1.5);
+      // A weakened repeat shows as a small, faded rune.
+      g.scale.setScalar(weak.has(i) ? 0.9 : 1.5);
+      if (weak.has(i)) g.material.opacity = 0.4;
       g.position.set(Math.sin(a) * R * 0.64, Math.cos(a) * R * 0.64, 0.001);
       g.rotation.z = -a;
       if (bad) g.material.color.lerp(new THREE.Color(0x7a6a6a), 0.6);
       parts.counter.add(g);
     });
     // The shape figure, with one node for each copy.
-    for (const f of figure(s, gold)) parts.counter.add(f);
-    const copies = s?.copies || 1;
-    if (copies > 1)
+    for (const f of figure(world ? { shape: "World" } : s, gold)) parts.counter.add(f);
+    // One node per copy, or per object a world weave will reach.
+    const copies = world ? draft.targets.length : s?.copies || 1;
+    if (copies > 1 || (world && copies))
       for (let i = 0; i < copies; i++) {
         const a = (i * tau) / copies;
         const n = flat(new THREE.CircleGeometry(0.0045, 10), main, 0.95);
@@ -123,8 +132,8 @@ const sealCircle = (() => {
         parts.counter.add(n);
       }
     // Bindings: a centre point for Self, inward ticks for Target, a base line for Ground.
-    if (s?.anchor === "Self") parts.counter.add(flat(new THREE.CircleGeometry(0.005, 12), gold));
-    if (s?.anchor === "Target")
+    if (anchor === "Self") parts.counter.add(flat(new THREE.CircleGeometry(0.005, 12), gold));
+    if (anchor === "Target")
       for (let i = 0; i < 4; i++) {
         const a = (i * tau) / 4 + Math.PI / 4;
         const t = flat(new THREE.PlaneGeometry(0.002, 0.014), gold);
@@ -132,7 +141,7 @@ const sealCircle = (() => {
         t.rotation.z = -a;
         root.add(t);
       }
-    if (s?.anchor === "Ground") {
+    if (anchor === "Ground") {
       const t = flat(new THREE.PlaneGeometry(R * 1.6, 0.0025), gold);
       t.position.y = -R * 1.12;
       root.add(t);
@@ -191,7 +200,10 @@ const sealCircle = (() => {
       "|" +
       (draft.error || "") +
       "|" +
-      (draft.state ? twin.summary(draft.state) + draft.state.size.toFixed(1) + (draft.state.lift || 0) : "");
+      (draft.state ? twin.summary(draft.state) + draft.state.size.toFixed(1) + (draft.state.lift || 0) : "") +
+      (draft.world ? draft.scope + draft.targets.length + draft.actions.map((a) => a.k).join() : "") +
+      "|" +
+      (draft.weak || []).join();
     if (k !== key) {
       key = k;
       build(draft, steps, verbs);

@@ -204,6 +204,10 @@ function resetBody(b) {
   b.hold = b.float = b.tether = b.wellT = 0;
   b.inWell = null;
   clearProps(b);
+  if ("mass0" in b) {
+    b.mass = b.mass0; // undo Harden or Soften from the weave
+    delete b.mass0;
+  }
   b.mode = null;
   b.rb.setEnabled(true);
   b.rb.setTranslation(b.home, true);
